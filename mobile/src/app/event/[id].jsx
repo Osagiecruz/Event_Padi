@@ -1,0 +1,503 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  Share,
+  Pressable,
+  KeyboardAvoidingView,
+  Platform,
+  Image,
+} from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Button, Avatar, Notice, EmptyState, Loading, Field, SectionHeader } from '../../components/ui';
+import EventCard from '../../components/EventCard';
+import { radius, shadow, CATEGORY_COLORS } from '../../theme';
+import { useColors } from '../../context/ThemeContext';
+import {
+  subscribeEvents,
+  subscribeDiscussions,
+  postDiscussion,
+  toggleListField,
+  eventLocation,
+  registerForEvent,
+  cancelRegistration,
+  subscribeAttendees,
+  requestConversation,
+  EVENT_STATUS_LABEL,
+} from '../../lib/api';
+import { formatDateLong, formatPrice, timeAgo } from '../../lib/format';
+import { useAuth } from '../../context/AuthContext';
+
+export default function EventDetailsScreen() {
+  const { id } = useLocalSearchParams();
+  const router = useRouter();
+  const colors = useColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { user, profile, displayName } = useAuth();
+  const [events, setEvents] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [discussions, setDiscussions] = useState([]);
+  const [attendees, setAttendees] = useState([]);
+  const [question, setQuestion] = useState('');
+  const [posting, setPosting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState({ type: 'error', message: '' });
+
+  useEffect(
+    () =>
+      subscribeEvents(
+        (list) => {
+          setEvents(list);
+          setLoading(false);
+        },
+        undefined,
+        user?.uid
+      ),
+    [user?.uid]
+  );
+
+  useEffect(() => {
+    if (!id) return undefined;
+    return subscribeDiscussions(id, setDiscussions);
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return undefined;
+    return subscribeAttendees(id, setAttendees);
+  }, [id]);
+
+  const event = useMemo(() => events.find((e) => e.id === id), [events, id]);
+  const related = useMemo(
+    () => events.filter((e) => e.id !== id && e.status === 'published' && e.category === event?.category).slice(0, 4),
+    [events, id, event]
+  );
+
+  const going = profile?.rsvpEventIds || [];
+  const favorites = profile?.favoriteEventIds || [];
+  const isGoing = going.includes(event?.id);
+  const isFavorite = favorites.includes(event?.id);
+  const isOwner = event?.createdBy && event.createdBy === user?.uid;
+  const isPending = event?.status === 'pending';
+  const isRejected = event?.status === 'rejected';
+  const canSeeAttendees = isGoing || isOwner;
+
+  if (loading) return <Loading label="Loading event..." />;
+
+  if (!event) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+        <View style={{ padding: 18 }}>
+          <TouchableOpacity onPress={() => router.back()} hitSlop={10}>
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
+          </TouchableOpacity>
+        </View>
+        <EmptyState
+          icon="calendar-outline"
+          title="Event not found"
+          message="This event may have been removed, or it is still waiting for review."
+          action={<Button title="Back to events" small style={{ marginTop: 14 }} onPress={() => router.replace('/discover')} />}
+        />
+      </SafeAreaView>
+    );
+  }
+
+  const color = CATEGORY_COLORS[event.category] || colors.primary;
+
+  const toggleGoing = async () => {
+    setNotice({ type: 'error', message: '' });
+    if (isPending || isRejected) {
+      return setNotice({ type: 'error', message: 'This event is not published yet, so reservations are not open.' });
+    }
+    setBusy(true);
+    try {
+      if (isGoing) {
+        await cancelRegistration(event, user.uid);
+        setNotice({ type: 'success', message: 'Reservation cancelled.' });
+      } else {
+        await registerForEvent(event, user, displayName || user.email);
+        setNotice({ type: 'success', message: "You're going! See who else is going in the Attendees section." });
+      }
+    } catch (e) {
+      setNotice({ type: 'error', message: 'Could not save your reservation. Please try again.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleFavorite = async () => {
+    try {
+      await toggleListField(user.uid, 'favoriteEventIds', event.id, !isFavorite);
+    } catch (e) {
+      setNotice({ type: 'error', message: 'Could not update saved events.' });
+    }
+  };
+
+  const messageAttendee = async (attendee) => {
+    setNotice({ type: 'error', message: '' });
+    try {
+      const cid = await requestConversation(event, user.uid, attendee.uid, displayName || user.email);
+      router.push(`/chat/${cid}`);
+    } catch (e) {
+      setNotice({ type: 'error', message: 'Could not open a chat request. Please try again.' });
+    }
+  };
+
+  const shareEvent = async () => {
+    try {
+      await Share.share({
+        message: `${event.title} — ${formatDateLong(event.dateISO)} at ${eventLocation(event)}. Found on EventPadi.`,
+      });
+    } catch (e) {}
+  };
+
+  const submitQuestion = async () => {
+    if (!question.trim()) return;
+    setPosting(true);
+    try {
+      await postDiscussion(event.id, { uid: user.uid, displayName }, question.trim());
+      setQuestion('');
+    } catch (e) {
+      setNotice({ type: 'error', message: 'Could not post your question. Please try again.' });
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  const attendeesCount = event.source === 'custom' ? attendees.length : event.attendees + attendees.length;
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+          {/* Hero */}
+          <LinearGradient colors={[color + 'E6', colors.primary]} style={styles.hero}>
+            <View style={styles.heroTop}>
+              <Pressable onPress={() => router.back()} style={styles.circleBtn} hitSlop={8}>
+                <Ionicons name="arrow-back" size={20} color="#18181B" />
+              </Pressable>
+              <View style={{ flexDirection: 'row' }}>
+                <Pressable onPress={shareEvent} style={[styles.circleBtn, { marginRight: 10 }]} hitSlop={8}>
+                  <Ionicons name="share-social-outline" size={19} color="#18181B" />
+                </Pressable>
+                <Pressable onPress={toggleFavorite} style={styles.circleBtn} hitSlop={8}>
+                  <Ionicons
+                    name={isFavorite ? 'heart' : 'heart-outline'}
+                    size={19}
+                    color={isFavorite ? colors.accent : '#18181B'}
+                  />
+                </Pressable>
+              </View>
+            </View>
+            <Text style={{ fontSize: 68, textAlign: 'center', marginVertical: 20 }}>{event.emoji}</Text>
+            <View style={styles.heroTag}>
+              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>{event.category}</Text>
+            </View>
+          </LinearGradient>
+
+          <View style={{ padding: 18 }}>
+            <Text style={styles.title}>{event.title}</Text>
+
+            {isPending || isRejected ? (
+              <Notice
+                type={isPending ? 'success' : 'error'}
+                message={
+                  isPending
+                    ? 'This event is waiting for review. Only you can see it right now. It becomes public once it is approved.'
+                    : `This event was not approved.${event.reviewNote ? ` Reviewer note: ${event.reviewNote}` : ''}`
+                }
+              />
+            ) : null}
+
+            <View style={styles.metaCard}>
+              <MetaRow colors={colors} icon="calendar-outline" text={formatDateLong(event.dateISO)} />
+              {event.time ? <MetaRow colors={colors} icon="time-outline" text={event.time} /> : null}
+              <MetaRow colors={colors} icon={event.isOnline ? 'videocam-outline' : 'location-outline'} text={eventLocation(event)} />
+              <MetaRow colors={colors} icon="people-outline" text={`${attendeesCount.toLocaleString()} people going`} />
+              <MetaRow colors={colors} icon="pricetag-outline" text={formatPrice(event.price)} highlight />
+            </View>
+
+            <Notice type={notice.type} message={notice.message} onClose={() => setNotice({ type: 'error', message: '' })} />
+
+            {!isPending && !isRejected ? (
+              <Button
+                title={isGoing ? "You're going · Tap to cancel" : 'Reserve your spot'}
+                icon={isGoing ? 'checkmark-circle' : 'ticket-outline'}
+                variant={isGoing ? 'outline' : 'primary'}
+                onPress={toggleGoing}
+                loading={busy}
+              />
+            ) : (
+              <Text style={styles.statusLine}>{EVENT_STATUS_LABEL[event.status] || event.status}</Text>
+            )}
+            {isOwner ? (
+              <TouchableOpacity onPress={() => router.push('/organizer')} hitSlop={8} style={{ marginTop: 10 }}>
+                <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>Open organizer dashboard →</Text>
+              </TouchableOpacity>
+            ) : null}
+
+            {/* Media */}
+            {event.media?.length ? (
+              <>
+                <SectionHeader title="Photos & videos" />
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -18 }} contentContainerStyle={{ paddingHorizontal: 18 }}>
+                  {event.media.map((item, i) => (
+                    <MediaItem key={`${item.url}-${i}`} item={item} colors={colors} styles={styles} />
+                  ))}
+                </ScrollView>
+              </>
+            ) : null}
+
+            <SectionHeader title="About this event" />
+            <Text style={styles.body}>
+              {event.description || 'The organizer has not added a description yet.'}
+            </Text>
+
+            {event.organizers?.length > 0 ? (
+              <>
+                <SectionHeader title="Organizers" />
+                {event.organizers.map((org) => (
+                  <View key={org.name} style={styles.personRow}>
+                    <Avatar name={org.name} size={38} color={color} />
+                    <View style={{ marginLeft: 10 }}>
+                      <Text style={styles.personName}>{org.name}</Text>
+                      <Text style={styles.personRole}>{org.role}</Text>
+                    </View>
+                  </View>
+                ))}
+              </>
+            ) : null}
+
+            {event.schedule?.length > 0 ? (
+              <>
+                <SectionHeader title="Schedule" />
+                {event.schedule.map((item, index) => (
+                  <View key={`${item.time}-${index}`} style={styles.scheduleRow}>
+                    <View style={[styles.timePill, { backgroundColor: color + '18' }]}>
+                      <Text style={{ color, fontWeight: '700', fontSize: 12 }}>{item.time}</Text>
+                    </View>
+                    <Text style={{ flex: 1, marginLeft: 12, color: colors.text, fontWeight: '600' }}>
+                      {item.title}
+                    </Text>
+                  </View>
+                ))}
+              </>
+            ) : null}
+
+            {/* Attendees */}
+            <SectionHeader title="Who is going" />
+            <Text style={styles.attendeeHint}>
+              Only people going to this event can message each other. Every chat needs the other person to accept your request first.
+            </Text>
+            {!canSeeAttendees ? (
+              <Text style={styles.mutedText}>Reserve your spot to see who is going and to message them.</Text>
+            ) : attendees.length === 0 ? (
+              <Text style={styles.mutedText}>No reservations yet. Be the first to reserve a spot.</Text>
+            ) : (
+              attendees.map((a) => (
+                <View key={a.id} style={styles.attendeeRow}>
+                  <Avatar name={a.userName || 'U'} size={36} />
+                  <View style={{ flex: 1, marginLeft: 10 }}>
+                    <Text style={styles.personName} numberOfLines={1}>{a.userName || 'EventPadi user'}</Text>
+                    <Text style={styles.personRole}>Going{a.createdAt ? ` · ${timeAgo(a.createdAt)}` : ''}</Text>
+                  </View>
+                  {a.uid !== user.uid ? (
+                    <TouchableOpacity style={styles.msgBtn} onPress={() => messageAttendee(a)} activeOpacity={0.85}>
+                      <Ionicons name="chatbubble-outline" size={14} color={colors.primary} />
+                      <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 12, marginLeft: 4 }}>Message</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <Text style={styles.personRole}>You</Text>
+                  )}
+                </View>
+              ))
+            )}
+
+            {/* Q&A */}
+            <SectionHeader title="Questions & answers" />
+            <Field
+              placeholder="Ask the organizer or other attendees..."
+              value={question}
+              onChangeText={setQuestion}
+              multiline
+            />
+            <Button
+              title="Post question"
+              small
+              onPress={submitQuestion}
+              loading={posting}
+              disabled={!question.trim()}
+              style={{ alignSelf: 'flex-start', marginBottom: 14 }}
+            />
+            {discussions.length === 0 ? (
+              <Text style={styles.mutedText}>
+                No questions yet. Be the first to ask something.
+              </Text>
+            ) : (
+              discussions.map((d) => (
+                <View key={d.id} style={styles.discussion}>
+                  <Avatar name={d.authorName || 'U'} size={34} />
+                  <View style={{ flex: 1, marginLeft: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <Text style={styles.personName}>{d.authorName}</Text>
+                      <Text style={{ color: colors.muted, fontSize: 11, marginLeft: 8 }}>
+                        {timeAgo(d.createdAt)}
+                      </Text>
+                    </View>
+                    <Text style={{ color: colors.text, marginTop: 3, lineHeight: 20 }}>{d.text}</Text>
+                  </View>
+                </View>
+              ))
+            )}
+
+            {related.length > 0 ? (
+              <>
+                <SectionHeader title="Similar events" />
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={{ marginHorizontal: -18 }}
+                  contentContainerStyle={{ paddingHorizontal: 18 }}
+                >
+                  {related.map((item) => (
+                    <EventCard
+                      key={item.id}
+                      event={item}
+                      compact
+                      isFavorite={favorites.includes(item.id)}
+                      onPress={() => router.push(`/event/${item.id}`)}
+                    />
+                  ))}
+                </ScrollView>
+              </>
+            ) : null}
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+function MediaItem({ item, colors, styles }) {
+  const isVideo = item.type === 'video';
+  const player = useVideoPlayer(isVideo ? item.url : null, (p) => {
+    if (isVideo) p.muted = true;
+  });
+  return (
+    <View style={styles.mediaBox}>
+      {isVideo ? (
+        <VideoView player={player} style={{ width: '100%', height: '100%' }} nativeControls contentFit="contain" />
+      ) : (
+        <Image source={{ uri: item.url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+      )}
+    </View>
+  );
+}
+
+function MetaRow({ icon, text, highlight, colors }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
+      <Ionicons name={icon} size={17} color={colors.primary} />
+      <Text
+        style={{
+          marginLeft: 10,
+          fontSize: 14,
+          color: highlight ? colors.primary : colors.text,
+          fontWeight: highlight ? '800' : '500',
+        }}
+      >
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+const createStyles = (colors) =>
+  StyleSheet.create({
+    hero: {
+      marginHorizontal: 14,
+      marginTop: 6,
+      borderRadius: radius.lg,
+      padding: 14,
+      paddingBottom: 18,
+    },
+    heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    circleBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      backgroundColor: '#fff',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    heroTag: {
+      alignSelf: 'center',
+      backgroundColor: 'rgba(17, 12, 46, 0.35)',
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+      borderRadius: radius.pill,
+    },
+    title: { fontSize: 24, fontWeight: '800', color: colors.text, lineHeight: 31, marginBottom: 14 },
+    metaCard: {
+      backgroundColor: colors.card,
+      borderRadius: radius.lg,
+      padding: 16,
+      marginBottom: 14,
+      ...shadow,
+    },
+    statusLine: { color: colors.muted, fontSize: 13, fontWeight: '600', marginTop: 4 },
+    mediaBox: {
+      width: 270,
+      height: 170,
+      borderRadius: radius.md,
+      overflow: 'hidden',
+      backgroundColor: '#000',
+      marginRight: 12,
+    },
+    body: { fontSize: 14, color: colors.text, lineHeight: 22 },
+    personRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
+    personName: { fontSize: 14, fontWeight: '700', color: colors.text },
+    personRole: { fontSize: 12, color: colors.muted, marginTop: 1 },
+    scheduleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.card,
+      borderRadius: radius.md,
+      padding: 12,
+      marginBottom: 8,
+    },
+    timePill: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.sm },
+    attendeeHint: { fontSize: 12, color: colors.muted, lineHeight: 17, marginBottom: 10 },
+    mutedText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginBottom: 8 },
+    attendeeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.card,
+      borderRadius: radius.md,
+      padding: 10,
+      marginBottom: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    msgBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.soft,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      borderRadius: radius.pill,
+    },
+    discussion: {
+      flexDirection: 'row',
+      backgroundColor: colors.card,
+      borderRadius: radius.md,
+      padding: 12,
+      marginBottom: 8,
+    },
+  });

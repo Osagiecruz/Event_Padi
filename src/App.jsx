@@ -1,38 +1,125 @@
-import React from "react";
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import React from 'react';
+import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
+import Layout from './Components/Layout';
+import ProtectedRoute from './Components/ProtectedRoute';
 import Home from './Components/Home';
 import EventDiscovery from './Components/EventDiscovery';
 import EventDetails from './Components/EventDetails';
 import ContactChat from './Components/ContactChat';
 import Community from './Components/Community';
+import Profile from './Components/Profile';
+import CreateEvent from './Components/CreateEvent';
+import OrganizerVerify from './Components/OrganizerVerify';
+import OrganizerDashboard from './Components/OrganizerDashboard';
+import Admin from './Components/Admin';
 import Signup from './Components/Signup';
 import Login from './Components/Login';
-// import AuthHandler from "./Components/AuthHandler";
 
-
-
-import './index.postcss';
-
-const App = () => {
-
-
+function NotFound() {
   return (
-   <Router>
-      {/* <AuthHandler /> */}
-      
+    <div className="max-w-lg mx-auto px-4 py-24 text-center">
+      <div className="text-5xl mb-4">🧭</div>
+      <h1 className="text-3xl font-extrabold text-gray-900">Page not found</h1>
+      <p className="text-gray-500 mt-2">The page you are looking for does not exist.</p>
+      <Link
+        to="/"
+        className="inline-block mt-6 bg-purple-600 hover:bg-purple-700 text-white px-6 py-3 rounded-xl font-semibold"
+      >
+        Back to home
+      </Link>
+    </div>
+  );
+}
+
+const App = () => (
+  <BrowserRouter>
+    <ThemeProvider>
+      <AuthProvider>
         <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/event-discovery" element={<EventDiscovery />} />
-          <Route path="/event-details" element={<EventDetails />} />
-          <Route path="/contact-chat" element={<ContactChat />} />
-          <Route path="/community" element={<Community />} />
+          <Route element={<Layout />}>
+            <Route path="/" element={<Home />} />
+            <Route
+              path="/event-discovery"
+              element={
+                <ProtectedRoute>
+                  <EventDiscovery />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/event-details/:eventId"
+              element={
+                <ProtectedRoute>
+                  <EventDetails />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/contact-chat"
+              element={
+                <ProtectedRoute>
+                  <ContactChat />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/community"
+              element={
+                <ProtectedRoute>
+                  <Community />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <ProtectedRoute>
+                  <Profile />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/create-event"
+              element={
+                <ProtectedRoute>
+                  <CreateEvent />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/organizer"
+              element={
+                <ProtectedRoute>
+                  <OrganizerDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/organizer-verify"
+              element={
+                <ProtectedRoute>
+                  <OrganizerVerify />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute>
+                  <Admin />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="*" element={<NotFound />} />
+          </Route>
           <Route path="/signup" element={<Signup />} />
           <Route path="/login" element={<Login />} />
         </Routes>
-      
-    </Router>
+      </AuthProvider>
+    </ThemeProvider>
+  </BrowserRouter>
+);
 
-  );
-};
-
-export default App
+export default App;

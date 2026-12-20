@@ -22,3 +22,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Mobile (Expo)
+mobile/.expo
+mobile/dist
+mobile/web-build
+mobile/*.jks
+mobile/*.keystore
+mobile/.env
+.env

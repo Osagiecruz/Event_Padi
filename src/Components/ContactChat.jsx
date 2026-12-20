@@ -1,571 +1,358 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Search, 
-  MessageCircle, 
-  Users, 
-  Calendar, 
-  UserPlus, 
-  Phone, 
-  Video, 
-  MoreHorizontal,
-  Paperclip,
-  Smile,
-  Send,
-  Download,
-  FileText,
-  Coffee,
-  MapPin,
-  Clock,
-  Bell
-} from 'lucide-react';
-import { useNavigate, Link } from 'react-router-dom'; // Added useNavigate import
-import { auth } from '../Firebase.jsx';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Send, MessageCircle, Check, X, Clock, ShieldCheck } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import {
+  subscribeUsers, subscribeConversations, subscribeConversation, subscribeMessages,
+  sendMessage, respondToRequest,
+} from '../lib/api';
+import { formatTime, formatDate, timeAgo } from '../lib/format';
+import { Avatar, EmptyState, Notice } from './ui';
 
-const ContactChat = () => {
-  const [selectedChat, setSelectedChat] = useState('sarah-johnson');
-  const [activeTab, setActiveTab] = useState('about');
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [message, setMessage] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
-  const navigate = useNavigate();
+export default function ContactChat() {
+  const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const initialCid = searchParams.get('cid');
 
-   // Monitor authentication state
-        useEffect(() => {
-          const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-            setUser(currentUser);
-            setLoading(false);
-          });
-      
-          return () => unsubscribe();
-        }, []);
-    
+  const [users, setUsers] = useState([]);
+  const [conversations, setConversations] = useState([]);
+  const [activeCid, setActiveCid] = useState(initialCid || '');
+  const [activeConvo, setActiveConvo] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const endRef = useRef(null);
 
+  useEffect(() => subscribeUsers(setUsers), []);
+  useEffect(() => {
+    if (!user) return undefined;
+    return subscribeConversations(user.uid, setConversations);
+  }, [user]);
 
+  useEffect(() => {
+    if (initialCid) setActiveCid(initialCid);
+  }, [initialCid]);
 
-  const navItems = [
-  { label: 'Events', path: '/event-discovery' },
-  { label: 'Learn', path: '/event-details' },
-  { label: 'Connect', path: '/contact-chat' },
-  { label: 'Profile', path: '/community' },
-];
-
-// const handleNavClick = (label, path) => {
-//     setActiveTab(label);
-//     navigate(path);
-//   };
-
-const handleNavClick = (label, path) => {
-    if (!user) {
-      // If user is not authenticated, redirect to login
-      navigate('/login', { state: { redirectTo: path } });
-      return;
+  useEffect(() => {
+    if (!activeCid) {
+      setActiveConvo(null);
+      return undefined;
     }
-    setActiveTab(label);
-    navigate(path);
-  };
+    return subscribeConversation(activeCid, setActiveConvo);
+  }, [activeCid]);
 
-   const handleSignOut = async () => {
-     try {
-       await signOut(auth);
-       setUser(null);
-       navigate('/');
-     } catch (error) {
-       console.error('Sign out error:', error);
-     }
-   };   
-
-  const contacts = [
-    {
-      id: 'sarah-johnson',
-      name: 'Sarah Johnson',
-      lastMessage: 'Sounds good! See you there.',
-      time: '2:30 PM',
-      unread: 0,
-      online: true,
-      avatar: '👩‍💼'
-    },
-    {
-      id: 'michael-chen',
-      name: 'Michael Chen',
-      lastMessage: 'I\'ve sent the meeting invite.',
-      time: 'Nov 5',
-      unread: 1,
-      online: false,
-      avatar: '👨‍💻'
-    },
-    {
-      id: 'emily-adams',
-      name: 'Emily Adams',
-      lastMessage: 'Thanks for connecting the group.',
-      time: 'Nov 4',
-      unread: 0,
-      online: true,
-      avatar: '👩‍🎨'
-    },
-    {
-      id: 'james-wilson',
-      name: 'James Wilson',
-      lastMessage: 'Can you share the event details?',
-      time: 'Nov 3',
-      unread: 0,
-      online: false,
-      avatar: '👨‍💼'
-    },
-    {
-      id: 'lisa-kim',
-      name: 'Lisa Kim',
-      lastMessage: 'Awesome! Looking forward to it!',
-      time: 'Nov 2',
-      unread: 2,
-      online: true,
-      avatar: '👩‍💻'
-    },
-    {
-      id: 'david-thompson',
-      name: 'David Thompson',
-      lastMessage: 'Let me know if you need help.',
-      time: 'Oct 30',
-      unread: 0,
-      online: false,
-      avatar: '👨‍🔬'
-    },
-    {
-      id: 'chloe-green',
-      name: 'Chloe Green',
-      lastMessage: 'Checking out the music lineup.',
-      time: 'Oct 28',
-      unread: 0,
-      online: true,
-      avatar: '👩‍🎤'
-    },
-    {
-      id: 'ryan-harris',
-      name: 'Ryan Harris',
-      lastMessage: 'See you at the concert!',
-      time: 'Oct 26',
-      unread: 0,
-      online: false,
-      avatar: '👨‍🎸'
+  useEffect(() => {
+    if (!activeCid || !activeConvo) {
+      setMessages([]);
+      return undefined;
     }
-  ];
+    return subscribeMessages(activeCid, setMessages);
+  }, [activeCid, activeConvo?.status]);
 
-  const chatMessages = [
-    {
-      id: 1,
-      sender: 'other',
-      content: 'Hey! Yes, definitely I\'m especially interested in the AI ethics panel on Saturday morning. Are you attending that one?',
-      time: '2024-05-15T10:00:00',
-      avatar: '👩‍💼'
-    },
-    {
-      id: 2,
-      sender: 'me',
-      content: 'That\'s exactly what I was thinking! It\'d be great to meet up before or after that session if you\'re free.',
-      time: '2024-05-15T10:05:00'
-    },
-    {
-      id: 3,
-      sender: 'other',
-      content: 'Absolutely! I\'m open. Let me check my schedule and I\'ll suggest a time.',
-      time: '2024-05-15T10:10:00',
-      avatar: '👩‍💼'
-    },
-    {
-      id: 4,
-      sender: 'me',
-      content: 'I\'ve sent over the latest agenda in case you haven\'t seen it yet. It has the room numbers.',
-      time: '2024-05-15T10:15:00'
-    },
-    {
-      id: 5,
-      sender: 'other',
-      content: 'Perfect, thanks! That\'s super helpful. I\'ll take a look now.',
-      time: '2024-05-15T10:20:00',
-      avatar: '👩‍💼'
-    },
-    {
-      id: 6,
-      sender: 'me',
-      content: 'How about a quick coffee at the convention center cafe before the panel? Sent an invite.',
-      time: '2024-05-15T10:45:00'
-    },
-    {
-      id: 7,
-      sender: 'other',
-      content: 'Looks good! I\'ve accepted the invite. See you Saturday!',
-      time: '2024-05-15T10:50:00',
-      avatar: '👩‍💼'
-    }
-  ];
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length, activeCid]);
 
-  const selectedContact = contacts.find(c => c.id === selectedChat);
+  const userMap = useMemo(() => {
+    const map = {};
+    users.forEach((u) => {
+      map[u.uid] = u;
+    });
+    return map;
+  }, [users]);
 
-  const formatTime = (timeString) => {
-    const date = new Date(timeString);
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  };
+  const incoming = conversations.filter((c) => c.status === 'pending' && c.requestedBy !== user?.uid);
+  const outgoing = conversations.filter((c) => c.status === 'pending' && c.requestedBy === user?.uid);
+  const accepted = conversations.filter((c) => c.status === 'accepted');
+  const declined = conversations.filter((c) => c.status === 'declined');
 
-  const handleSendMessage = () => {
-    if (message.trim()) {
-      // Add message logic here
-      setMessage('');
+  const otherOf = (c) => c.participants.find((p) => p !== user.uid);
+  const nameOf = (uid) => userMap[uid]?.displayName || userMap[uid]?.email || 'EventPadi user';
+
+  const activeOtherUid = activeConvo ? otherOf(activeConvo) : null;
+  const activeName = activeOtherUid ? nameOf(activeOtherUid) : 'EventPadi user';
+  const isReceiver = activeConvo && activeConvo.status === 'pending' && activeConvo.requestedBy !== user.uid;
+  const canSend = activeConvo && (activeConvo.status === 'accepted' || (activeConvo.status === 'pending' && activeConvo.requestedBy === user.uid));
+
+  const handleSend = async (e) => {
+    e.preventDefault();
+    const value = text.trim();
+    if (!value || !activeCid || sending || !canSend) return;
+    setError('');
+    setSending(true);
+    setText('');
+    try {
+      await sendMessage(activeCid, user.uid, value);
+    } catch {
+      setError('Message not sent. Check your connection and try again.');
+      setText(value);
+    } finally {
+      setSending(false);
     }
   };
 
-  if (loading) {
-      return (
-        <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-          <div className="text-center">
-            <div className="w-8 h-8 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg flex items-center justify-center mx-auto mb-4">
-              <Calendar className="w-5 h-5 text-white" />
-            </div>
-            <p className="text-gray-600">Loading...</p>
+  const respond = async (cid, accept) => {
+    setError('');
+    try {
+      await respondToRequest(cid, accept);
+      if (accept) setActiveCid(cid);
+    } catch {
+      setError('Could not answer the request. Please try again.');
+    }
+  };
+
+  const Row = ({ convo, onOpen }) => {
+    const other = otherOf(convo);
+    const name = nameOf(other);
+    const active = convo.id === activeCid;
+    return (
+      <button
+        onClick={onOpen}
+        className={`w-full text-left flex items-center gap-3 px-4 py-3 border-b border-gray-50 transition-colors ${
+          active ? 'bg-purple-50 border-r-2 border-r-purple-600' : 'hover:bg-gray-50'
+        }`}
+      >
+        <Avatar name={name} />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-gray-900 truncate">{name}</span>
+            <span className="text-[11px] text-gray-400 flex-shrink-0">{timeAgo(convo.updatedAt)}</span>
           </div>
+          {convo.eventTitle ? (
+            <p className="text-[11px] text-purple-600 font-medium truncate">{convo.eventTitle}</p>
+          ) : null}
+          <p className="text-xs text-gray-500 truncate">
+            {convo.lastMessage
+              ? `${convo.lastSenderId === user.uid ? 'You: ' : ''}${convo.lastMessage}`
+              : 'No messages yet'}
+          </p>
         </div>
-      );
-    }
+      </button>
+    );
+  };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-          {/* Header */}
-          <header className="bg-white shadow-sm border-b">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <div className="flex justify-between items-center h-16">
-                {/* Logo */}
-                <div className="flex items-center space-x-2">
-                  <div className="w-8 h-8 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg flex items-center justify-center">
-                    <Calendar className="w-5 h-5 text-white" />
-                  </div>
-                  <span className="text-xl font-bold text-gray-900"><Link to="/">EventPadi</Link></span>
-                </div>
-    
-                {/* Navigation */}
-                <nav className="hidden md:flex space-x-8">
-                  {navItems.map(({ label, path }) => (
-                    <button
-                      key={label}
-                      onClick={() => handleNavClick(label, path)}
-                      className={`text-sm font-medium transition-colors ${
-                        activeTab === label
-                          ? 'text-purple-600 border-b-2 border-purple-600'
-                          : 'text-gray-600 hover:text-purple-600'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </nav>
-    
-                {/* Search and Profile */}
-                <div className="flex items-center space-x-4">
-                  <div className="relative hidden md:block">
-                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                    <input
-                      type="text"
-                      placeholder="Search for events..."
-                      className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent w-64"
-                    />
-                  </div>
-                  <button className="p-2 text-gray-600 hover:text-purple-600 transition-colors">
-                    <Bell className="w-5 h-5" />
-                  </button>
-                  
-                 {user ? (
-      <div className="flex items-center space-x-4">
-        <div className="w-8 h-8 bg-purple-500 rounded-full flex items-center justify-center">
-          <span className="text-white text-sm font-medium">
-            {user.displayName
-              ? user.displayName.charAt(0).toUpperCase()
-              : user.email.charAt(0).toUpperCase()}
-          </span>
-        </div>
-        <button
-          onClick={handleSignOut}
-          className="text-sm font-medium text-gray-600 hover:text-purple-600 transition-colors"
-        >
-          Sign Out
-        </button>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="mb-5">
+        <h1 className="text-3xl font-extrabold text-gray-900">Chats</h1>
+        <p className="text-gray-500 mt-1 text-sm flex items-center gap-1.5">
+          <ShieldCheck className="w-4 h-4 text-purple-600" />
+          You can chat with people who are going to the same event as you. Requests need your approval.
+        </p>
       </div>
-    ) : (
-      <div className="flex items-center space-x-2">
-        <Link
-          to="/login"
-          className="text-sm font-medium text-gray-600 hover:text-purple-600 transition-colors"
-        >
-          Login
-        </Link>
-        <Link
-          to="/signup"
-          className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
-        >
-          Sign Up
-        </Link>
-      </div>
-    )}
-    
-      </div>
-       </div>
-       </div>
-    </header>
 
-      {/* Main Content - Three Column Layout */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left Column - New Message Section */}
-        <div className="w-64 bg-white border-r border-gray-200 flex flex-col">
-          <div className="p-4 border-b border-gray-200">
-            <button className="w-full bg-purple-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-purple-700 transition-colors flex items-center justify-center space-x-2">
-              <MessageCircle className="w-4 h-4" />
-              <span>New Message</span>
-            </button>
-          </div>
-
-          {/* Navigation Menu */}
-          <div className="flex-1">
-            <div className="py-2">
-              <button className="w-full px-4 py-3 text-left text-sm font-medium text-purple-600 bg-purple-50 border-r-2 border-purple-600 flex items-center space-x-3">
-                <MessageCircle className="w-4 h-4" />
-                <span>Direct Messages</span>
-              </button>
-              <button className="w-full px-4 py-3 text-left text-sm text-gray-600 hover:bg-gray-50 flex items-center space-x-3">
-                <Users className="w-4 h-4" />
-                <span>Group Chats</span>
-              </button>
-              <button className="w-full px-4 py-3 text-left text-sm text-gray-600 hover:bg-gray-50 flex items-center space-x-3">
-                <Calendar className="w-4 h-4" />
-                <span>Meeting Requests</span>
-              </button>
-              <button className="w-full px-4 py-3 text-left text-sm text-gray-600 hover:bg-gray-50 flex items-center space-x-3">
-                <UserPlus className="w-4 h-4" />
-                <span>Contacts</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Middle Column - Search & Contacts */}
-        <div className="w-80 bg-white border-r border-gray-200 flex flex-col">
-          {/* Search */}
-          <div className="p-4 border-b border-gray-200">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Search conversations..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-              />
-            </div>
-          </div>
-
-          {/* Contacts List */}
-          <div className="flex-1 overflow-y-auto">
-            {contacts.map((contact) => (
-              <div
-                key={contact.id}
-                onClick={() => setSelectedChat(contact.id)}
-                className={`flex items-center p-4 hover:bg-gray-50 cursor-pointer border-b border-gray-100 ${
-                  selectedChat === contact.id ? 'bg-purple-50 border-r-2 border-r-purple-600' : ''
-                }`}
-              >
-                <div className="relative">
-                  <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center">
-                    <span className="text-lg">{contact.avatar}</span>
-                  </div>
-                  {contact.online && (
-                    <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-white"></div>
-                  )}
-                </div>
-                <div className="ml-3 flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-medium text-gray-900 truncate">{contact.name}</h3>
-                    <div className="flex items-center space-x-2">
-                      <span className="text-xs text-gray-500">{contact.time}</span>
-                      {contact.unread > 0 && (
-                        <div className="w-5 h-5 bg-purple-600 rounded-full flex items-center justify-center">
-                          <span className="text-xs text-white font-medium">{contact.unread}</span>
-                        </div>
-                      )}
+      {incoming.length > 0 ? (
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 mb-5">
+          <h2 className="text-sm font-bold text-gray-900 mb-1">Message requests ({incoming.length})</h2>
+          <p className="text-xs text-gray-500 mb-3">Accept to allow this person to message you about the event.</p>
+          <div className="divide-y divide-gray-100">
+            {incoming.map((c) => {
+              const other = otherOf(c);
+              return (
+                <div key={c.id} className="flex flex-col sm:flex-row sm:items-center gap-3 py-3">
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <Avatar name={nameOf(other)} />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-gray-900 truncate">{nameOf(other)}</p>
+                      <p className="text-xs text-gray-500 truncate">{c.eventTitle || 'Same event'}</p>
                     </div>
                   </div>
-                  <p className="text-sm text-gray-600 truncate">{contact.lastMessage}</p>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setActiveCid(c.id)}
+                      className="px-3 py-1.5 rounded-xl border border-gray-300 text-gray-700 text-xs font-semibold hover:bg-gray-50"
+                    >
+                      View
+                    </button>
+                    <button
+                      onClick={() => respond(c.id, true)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                    >
+                      <Check className="w-3.5 h-3.5" /> Accept
+                    </button>
+                    <button
+                      onClick={() => respond(c.id, false)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-red-300 text-red-600 hover:bg-red-50 text-xs font-semibold"
+                    >
+                      <X className="w-3.5 h-3.5" /> Decline
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
+      ) : null}
 
-        {/* Right Column - Chat Interface */}
-        <div className="flex-1 flex flex-col">
-          {/* Chat Header */}
-          <div className="bg-white border-b border-gray-200 p-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <div className="relative">
-                  <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
-                    <span className="text-lg">{selectedContact?.avatar}</span>
-                  </div>
-                  {selectedContact?.online && (
-                    <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-white"></div>
-                  )}
-                </div>
-                <div>
-                  <h2 className="font-semibold text-gray-900">{selectedContact?.name}</h2>
-                  <p className="text-sm text-gray-500">
-                    {selectedContact?.online ? 'Active now' : 'Last seen recently'}
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden grid md:grid-cols-[320px_1fr] min-h-[520px]">
+        {/* List */}
+        <aside className="border-b md:border-b-0 md:border-r border-gray-100 flex flex-col max-h-[360px] md:max-h-[660px]">
+          <div className="flex-1 overflow-y-auto">
+            {accepted.length === 0 && incoming.length === 0 && outgoing.length === 0 && declined.length === 0 ? (
+              <div className="p-6 text-center text-sm text-gray-500">
+                No chats yet. Open an event you are going to, find the Attendees section, and tap Message on a person.
+                <Link to="/event-discovery" className="block mt-3 text-purple-600 font-semibold">Browse events →</Link>
+              </div>
+            ) : null}
+
+            {accepted.length > 0 ? (
+              <>
+                <p className="px-4 pt-4 pb-2 text-[11px] font-bold uppercase tracking-wide text-gray-400">Chats</p>
+                {accepted.map((c) => (
+                  <Row key={c.id} convo={c} onOpen={() => setActiveCid(c.id)} />
+                ))}
+              </>
+            ) : null}
+
+            {outgoing.length > 0 ? (
+              <>
+                <p className="px-4 pt-4 pb-2 text-[11px] font-bold uppercase tracking-wide text-gray-400">Waiting for a reply</p>
+                {outgoing.map((c) => (
+                  <Row key={c.id} convo={c} onOpen={() => setActiveCid(c.id)} />
+                ))}
+              </>
+            ) : null}
+
+            {declined.length > 0 ? (
+              <>
+                <p className="px-4 pt-4 pb-2 text-[11px] font-bold uppercase tracking-wide text-gray-400">Declined</p>
+                {declined.map((c) => (
+                  <Row key={c.id} convo={c} onOpen={() => setActiveCid(c.id)} />
+                ))}
+              </>
+            ) : null}
+          </div>
+        </aside>
+
+        {/* Chat pane */}
+        <section className="flex flex-col min-h-[420px] max-h-[660px]">
+          {!activeCid ? (
+            <div className="flex-1 flex items-center justify-center p-8">
+              <EmptyState
+                icon="💬"
+                title="Select a chat"
+                message="Pick a conversation on the left. You can start a new one from any event you are going to."
+              />
+            </div>
+          ) : !activeConvo ? (
+            <div className="flex-1 flex items-center justify-center p-8 text-sm text-gray-500">Opening chat...</div>
+          ) : (
+            <>
+              <div className="flex items-center gap-3 px-5 py-3 border-b border-gray-100">
+                <Avatar name={activeName} />
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-gray-900 text-sm truncate">{activeName}</p>
+                  <p className="text-xs text-gray-500 truncate flex items-center gap-1">
+                    {activeConvo.eventTitle ? (
+                      <>
+                        <MessageCircle className="w-3 h-3" /> {activeConvo.eventTitle}
+                      </>
+                    ) : 'Direct message'}
                   </p>
                 </div>
-              </div>
-              <div className="flex items-center space-x-2">
-                <button className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg">
-                  <Phone className="w-5 h-5" />
-                </button>
-                <button className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg">
-                  <Video className="w-5 h-5" />
-                </button>
-                <button className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg">
-                  <MoreHorizontal className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Chat Messages */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            <div className="text-center">
-              <span className="text-xs text-gray-500 bg-gray-100 px-3 py-1 rounded-full">May 15, 2024</span>
-            </div>
-
-            {chatMessages.map((msg) => (
-              <div key={msg.id} className={`flex ${msg.sender === 'me' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-xs lg:max-w-md px-4 py-2 rounded-2xl ${
-                  msg.sender === 'me' 
-                    ? 'bg-purple-600 text-white' 
-                    : 'bg-gray-100 text-gray-900'
-                }`}>
-                  <p className="text-sm">{msg.content}</p>
-                  <p className={`text-xs mt-1 ${
-                    msg.sender === 'me' ? 'text-purple-200' : 'text-gray-500'
-                  }`}>
-                    {formatTime(msg.time)}
-                  </p>
-                </div>
-              </div>
-            ))}
-
-            {/* File Attachments */}
-            <div className="flex justify-end">
-              <div className="bg-purple-600 text-white px-4 py-2 rounded-2xl max-w-xs">
-                <div className="flex items-center space-x-2 mb-2">
-                  <FileText className="w-4 h-4" />
-                  <span className="text-sm font-medium">SummitAgenda.pdf</span>
-                </div>
-                <p className="text-xs text-purple-200">1.2 MB</p>
-                <button className="flex items-center space-x-1 mt-2 text-xs text-purple-200 hover:text-white">
-                  <Download className="w-3 h-3" />
-                  <span>Download</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Meeting Invite */}
-            <div className="flex justify-end">
-              <div className="bg-purple-600 text-white px-4 py-3 rounded-2xl max-w-xs">
-                <div className="flex items-center space-x-2 mb-2">
-                  <Coffee className="w-4 h-4" />
-                  <span className="text-sm font-medium">Coffee Meetup before AI Panel</span>
-                </div>
-                <div className="text-xs text-purple-200 space-y-1">
-                  <div className="flex items-center space-x-1">
-                    <Clock className="w-3 h-3" />
-                    <span>Saturday 9:00 AM</span>
+                {isReceiver ? (
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => respond(activeCid, true)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                    >
+                      <Check className="w-3.5 h-3.5" /> Accept
+                    </button>
+                    <button
+                      onClick={() => respond(activeCid, false)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-red-300 text-red-600 hover:bg-red-50 text-xs font-semibold"
+                    >
+                      <X className="w-3.5 h-3.5" /> Decline
+                    </button>
                   </div>
-                  <div className="flex items-center space-x-1">
-                    <MapPin className="w-3 h-3" />
-                    <span>Convention center cafe</span>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between mt-2">
-                  <span className="text-xs text-purple-200">Meeting accepted</span>
-                  <div className="flex -space-x-1">
-                    <div className="w-5 h-5 bg-purple-400 rounded-full border border-purple-600"></div>
-                    <div className="w-5 h-5 bg-purple-400 rounded-full border border-purple-600"></div>
-                  </div>
-                </div>
+                ) : null}
               </div>
-            </div>
-          </div>
 
-          {/* Message Input */}
-          <div className="bg-white border-t border-gray-200 p-10 ">
-            <div className="flex items-center space-x-2">
-              <button className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg">
-                <Paperclip className="w-5 h-5" />
-              </button>
-              <button className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg">
-                <Smile className="w-5 h-5" />
-              </button>
-              <div className="flex-1 relative">
-                <input
-                  type="text"
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Type a message..."
-                  className="w-full px-4 py-2 border border-gray-300 rounded-full focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                  onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
-                />
+              <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#faf9fd]">
+                {error ? <Notice type="error" message={error} onClose={() => setError('')} /> : null}
+                {isReceiver ? (
+                  <div className="rounded-xl bg-purple-50 border border-purple-100 p-3 text-xs text-gray-600">
+                    {activeName} asked to message you about {activeConvo.eventTitle || 'the same event'}. Accept to reply. Decline to block this request.
+                  </div>
+                ) : null}
+                {activeConvo.status === 'declined' && activeConvo.requestedBy === user.uid ? (
+                  <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700">
+                    {activeName} declined your request. You cannot message them for this event.
+                  </div>
+                ) : null}
+                {activeConvo.status === 'declined' && activeConvo.requestedBy !== user.uid ? (
+                  <div className="rounded-xl bg-gray-100 p-3 text-xs text-gray-600">You declined this request.</div>
+                ) : null}
+                {messages.length === 0 ? (
+                  <div className="h-full flex flex-col items-center justify-center text-center text-gray-500 py-10">
+                    <MessageCircle className="w-8 h-8 text-purple-400 mb-2" />
+                    <p className="text-sm font-medium text-gray-700">
+                      {activeConvo.status === 'pending' ? 'No messages yet' : `Say hello to ${activeName.split(' ')[0]}`}
+                    </p>
+                    <p className="text-xs mt-1">
+                      {canSend ? 'Send a message about the event.' : 'You can reply once the request is accepted.'}
+                    </p>
+                  </div>
+                ) : (
+                  messages.map((msg, index) => {
+                    const mine = msg.senderId === user.uid;
+                    const prev = messages[index - 1];
+                    const dayLabel = formatDate(msg.createdAt);
+                    const showDate = !prev || formatDate(prev.createdAt) !== dayLabel;
+                    return (
+                      <div key={msg.id}>
+                        {showDate ? (
+                          <div className="flex justify-center my-2">
+                            <span className="text-[11px] text-gray-500 bg-gray-100 px-3 py-1 rounded-full">{dayLabel}</span>
+                          </div>
+                        ) : null}
+                        <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                          <div
+                            className={`max-w-[78%] px-4 py-2.5 rounded-2xl ${
+                              mine ? 'bg-purple-600 text-white rounded-br-md' : 'bg-white border border-gray-200 text-gray-900 rounded-bl-md'
+                            }`}
+                          >
+                            <p className="text-sm whitespace-pre-wrap break-words">{msg.text}</p>
+                            <p className={`text-[10px] mt-1 text-right ${mine ? 'text-purple-200' : 'text-gray-400'}`}>
+                              {formatTime(msg.createdAt)}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+                <div ref={endRef} />
               </div>
-              <button 
-                onClick={handleSendMessage}
-                className="p-2 bg-purple-600 text-white rounded-full hover:bg-purple-700 transition-colors"
-              >
-                <Send className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
 
-      {/* Footer - Positioned to not cover chat */}
-      <div className="bg-white border-t border-gray-200 py-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-center space-x-8">
-            {/* <div className="flex items-center space-x-2">
-              <div className="w-6 h-6 bg-purple-600 rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold text-xs">EP</span>
-              </div>
-              <span className="text-lg font-bold text-gray-900">EventPadi</span>
-            </div> */}
-            <div className="flex items-center justify-center space-x-2">
-                 <div className="w-8 h-8 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg flex items-center justify-center">
-                  <Calendar className="w-5 h-5 text-white" />
-                 </div>
-                   <span className="text-2xl font-bold">EventPadi</span>
-            </div>
-            <div className="flex items-center space-x-4">
-              <p className="text-gray-600">Stay up-to-date with EventPadi</p>
-              <div className="flex space-x-2">
-                <input
-                  type="email"
-                  placeholder="Your email address"
-                  className="px-4 py-2 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                  //  className="px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                />
-                <button className="bg-purple-600 text-white px-4 py-1 text-sm rounded font-medium hover:bg-purple-700 transition-colors">
-                  Subscribe
-                </button>
-              </div>
-            </div>
-            <div className="text-sm text-gray-500">
-              English • © 2025 EventPadi
-            </div>
-          </div>
-        </div>
+              {canSend ? (
+                <form onSubmit={handleSend} className="flex items-center gap-2 p-3 border-t border-gray-100">
+                  <input
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    placeholder="Type a message..."
+                    className="flex-1 px-4 py-2.5 border border-gray-300 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!text.trim() || sending}
+                    className="w-10 h-10 rounded-full bg-purple-600 hover:bg-purple-700 disabled:bg-purple-300 text-white flex items-center justify-center flex-shrink-0"
+                    aria-label="Send message"
+                  >
+                    <Send className="w-4 h-4" />
+                  </button>
+                </form>
+              ) : (
+                <div className="flex items-center gap-2 p-4 border-t border-gray-100 text-xs text-gray-500">
+                  <Clock className="w-4 h-4" />
+                  {isReceiver ? 'Accept the request to reply.' : 'Waiting for the other person to accept.'}
+                </div>
+              )}
+            </>
+          )}
+        </section>
       </div>
     </div>
   );
-};
-
-export default ContactChat;
+}

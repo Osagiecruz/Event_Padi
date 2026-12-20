@@ -1,518 +1,433 @@
-import React, { useState, useEffect } from 'react';
-import { Calendar, MapPin, Users, MessageCircle, Clock, User, Building2, Star, Heart, Share2, Bell, Search } from 'lucide-react';
-import { useNavigate, Link } from 'react-router-dom'; // Added Link import
-import { auth } from '../Firebase.jsx';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  ArrowLeft, Calendar, Clock, MapPin, Users, Heart, Share2, Building2, Ticket, CheckCircle2, MessageCircle, ShieldAlert,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import {
+  subscribeEvents, subscribeDiscussions, postDiscussion, toggleListField, eventLocation,
+  registerForEvent, cancelRegistration, subscribeAttendees, requestConversation,
+  EVENT_STATUS_LABEL, ORGANIZER_STATUS_LABEL,
+} from '../lib/api';
+import { formatDateLong, formatPrice, timeAgo } from '../lib/format';
+import { CATEGORY_COLORS } from '../theme';
+import EventCard from './EventCard';
+import { Avatar, Button, EmptyState, Notice, PageLoader } from './ui';
 
-
-const EventDetails = () => {
-  const [activeTab, setActiveTab] = useState('about');
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [question, setQuestion] = useState('');
+export default function EventDetails() {
+  const { eventId } = useParams();
   const navigate = useNavigate();
+  const { user, profile, displayName } = useAuth();
+  const [events, setEvents] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [discussions, setDiscussions] = useState([]);
+  const [attendees, setAttendees] = useState([]);
+  const [question, setQuestion] = useState('');
+  const [tab, setTab] = useState('about');
+  const [posting, setPosting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState({ type: 'error', message: '' });
 
+  useEffect(() => subscribeEvents((list) => {
+    setEvents(list);
+    setLoading(false);
+  }, undefined, user?.uid), [user?.uid]);
 
-   // Monitor authentication state
-      useEffect(() => {
-        const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-          setUser(currentUser);
-          setLoading(false);
-        });
-    
-        return () => unsubscribe();
-      }, []);
-  
+  useEffect(() => subscribeDiscussions(eventId, setDiscussions), [eventId]);
+  useEffect(() => subscribeAttendees(eventId, setAttendees), [eventId]);
 
+  const event = useMemo(() => events.find((e) => e.id === eventId), [events, eventId]);
+  const related = useMemo(
+    () => events.filter((e) => e.id !== eventId && e.status === 'published' && e.category === event?.category).slice(0, 3),
+    [events, eventId, event]
+  );
 
-  const navItems = [
-  { label: 'Events', path: '/event-discovery' },
-  { label: 'Learn', path: '/event-details' },
-  { label: 'Connect', path: '/contact-chat' },
-  { label: 'Profile', path: '/community' },
-];
+  const going = profile?.rsvpEventIds || [];
+  const favorites = profile?.favoriteEventIds || [];
 
-// const handleNavClick = (label, path) => {
-//     setActiveTab(label);
-//     navigate(path);
-//   };
- const handleNavClick = (label, path) => {
-    if (!user) {
-      // If user is not authenticated, redirect to login
-      navigate('/login', { state: { redirectTo: path } });
-      return;
+  if (loading) return <PageLoader label="Loading event..." />;
+
+  if (!event) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-16">
+        <EmptyState
+          icon="📅"
+          title={events.some((e) => e.id === eventId) ? 'This event is not published' : 'Event not found'}
+          message="This event may have been removed, or it is still waiting for review."
+          action={
+            <Link to="/event-discovery" className="px-4 py-2 rounded-xl bg-purple-600 text-white text-sm font-semibold">
+              Browse events
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  const isGoing = going.includes(event.id);
+  const isFavorite = favorites.includes(event.id);
+  const isOwner = event.createdBy && event.createdBy === user?.uid;
+  const isPending = event.status === 'pending';
+  const isRejected = event.status === 'rejected';
+  const color = CATEGORY_COLORS[event.category] || '#7C3AED';
+  const attendeesCount = (event.source === 'custom' ? attendees.length : event.attendees + attendees.length);
+  const canSeeAttendees = isGoing || isOwner;
+
+  const toggleGoing = async () => {
+    setNotice({ type: 'error', message: '' });
+    if (isPending || isRejected) {
+      return setNotice({ type: 'error', message: 'This event is not published yet, so reservations are not open.' });
     }
-    setActiveTab(label);
-    navigate(path);
+    setBusy(true);
+    try {
+      if (isGoing) {
+        await cancelRegistration(event, user.uid);
+        setNotice({ type: 'success', message: 'Reservation cancelled.' });
+      } else {
+        await registerForEvent(event, user, displayName || user.email);
+        setNotice({
+          type: 'success',
+          message: "You're going! Meet other attendees in the Attendees section below.",
+        });
+      }
+    } catch {
+      setNotice({ type: 'error', message: 'Could not save your reservation. Please try again.' });
+    } finally {
+      setBusy(false);
+    }
   };
 
-   const handleSignOut = async () => {
-     try {
-       await signOut(auth);
-       setUser(null);
-       navigate('/');
-     } catch (error) {
-       console.error('Sign out error:', error);
-     }
-   };   
-
-  const attendees = [
-    { name: 'Chioma Nwokelemd', role: 'CEO Marketing Co.', avatar: '👩‍💼' },
-    { name: 'Joy Fox Butler', role: 'Marketing Manager', avatar: '👨‍💼' },
-    { name: 'Charles Chaplin', role: 'Content Creator', avatar: '👨‍🎨' },
-    { name: 'Glory Prince', role: 'SEO Specialist', avatar: '👩‍💻' }
-  ];
-
-  const schedule = [
-    { time: '9:00 AM', title: 'Registration & Networking', type: 'networking' },
-    { time: '10:00 AM', title: 'Keynote: The Future of AI in Marketing', type: 'keynote' },
-    { time: '11:30 AM', title: 'Panel: Content That Converts', type: 'panel' },
-    { time: '12:30 PM', title: 'Lunch Break', type: 'break' },
-    { time: '2:00 PM', title: 'Workshop: Advanced SEO Techniques', type: 'workshop' },
-    { time: '4:00 PM', title: 'Closing Remarks & Q&A', type: 'closing' }
-  ];
-
-  const relatedEvents = [
-    {
-      title: 'SEO Masterclass 2024',
-      date: 'Dec 15, 2024',
-      location: 'Lagos',
-      image: '🎯'
-    },
-    {
-      title: 'Content Creation Workshop',
-      date: 'Jan 20, 2025',
-      location: 'Abuja',
-      image: '✍️'
-    },
-    {
-      title: 'Social Media Growth Hacks',
-      date: 'Feb 10, 2025',
-      location: 'Port Harcourt',
-      image: '📱'
+  const toggleFavorite = async () => {
+    try {
+      await toggleListField(user.uid, 'favoriteEventIds', event.id, !isFavorite);
+    } catch {
+      setNotice({ type: 'error', message: 'Could not update saved events.' });
     }
-  ];
+  };
 
-  const discussions = [
-    {
-      user: 'Sarah K',
-      question: 'Excited for the AI keynote! Is there anything specific we should prepare for it?',
-      time: '2 hours ago',
-      replies: 3
-    },
-    {
-      user: 'Michael T',
-      question: 'Looking forward to networking. Anyone here interested in discussing social media marketing in detail?',
-      time: '4 hours ago',
-      replies: 7
-    },
-    {
-      user: 'Lisa Chen',
-      question: 'Will there be any recording available for sessions we miss?',
-      time: '6 hours ago',
-      replies: 2
+  const messageAttendee = async (attendee) => {
+    setNotice({ type: 'error', message: '' });
+    try {
+      const cid = await requestConversation(event, user.uid, attendee.uid, displayName || user.email);
+      navigate(`/contact-chat?cid=${cid}`);
+    } catch {
+      setNotice({ type: 'error', message: 'Could not open a chat request. Please try again.' });
     }
-  ];
+  };
 
-  if (loading) {
-      return (
-        <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-          <div className="text-center">
-            <div className="w-8 h-8 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg flex items-center justify-center mx-auto mb-4">
-              <Calendar className="w-5 h-5 text-white" />
-            </div>
-            <p className="text-gray-600">Loading...</p>
-          </div>
-        </div>
-      );
+  const shareEvent = async () => {
+    const text = `${event.title} — ${formatDateLong(event.dateISO)} at ${eventLocation(event)}. Found on EventPadi.`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: event.title, text, url: window.location.href });
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(`${text} ${window.location.href}`);
+        setNotice({ type: 'success', message: 'Event link copied to clipboard.' });
+      }
+    } catch {
+      // User cancelled the share sheet.
     }
+  };
+
+  const submitQuestion = async () => {
+    if (!question.trim()) return;
+    setPosting(true);
+    try {
+      await postDiscussion(event.id, { uid: user.uid, displayName: displayName || user.email }, question.trim());
+      setQuestion('');
+    } catch {
+      setNotice({ type: 'error', message: 'Could not post your question. Please try again.' });
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  const tabs = [
+    { key: 'about', label: 'About the event' },
+    { key: 'schedule', label: 'Event schedule' },
+    { key: 'organizers', label: 'Meet the organizers' },
+  ];
 
   return (
-<div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm border-b">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            {/* Logo */}
-            <div className="flex items-center space-x-2">
-              <div className="w-8 h-8 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg flex items-center justify-center">
-                <Calendar className="w-5 h-5 text-white" />
-              </div>
-              <span className="text-xl font-bold text-gray-900"><Link to="/">EventPadi</Link></span>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <button
+        onClick={() => navigate(-1)}
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-purple-600 mb-4"
+      >
+        <ArrowLeft className="w-4 h-4" /> Back
+      </button>
+
+      {isPending || isRejected ? (
+        <Notice
+          type={isPending ? 'success' : 'error'}
+          message={
+            isPending
+              ? 'This event is waiting for review. Only you can see it right now. It will appear for everyone once it is approved.'
+              : `This event was not approved.${event.reviewNote ? ` Reviewer note: ${event.reviewNote}` : ''}`
+          }
+        />
+      ) : null}
+
+      {/* Hero */}
+      <div className="rounded-3xl p-6 sm:p-10 text-white mb-6" style={{ background: `linear-gradient(135deg, ${color}, #7C3AED)` }}>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-6">
+          <div className="w-24 h-24 rounded-3xl bg-white/20 flex items-center justify-center text-5xl flex-shrink-0">
+            {event.emoji}
+          </div>
+          <div className="flex-1">
+            <span className="inline-block bg-white/20 px-3 py-1 rounded-full text-xs font-bold">{event.category}</span>
+            <h1 className="text-3xl sm:text-4xl font-extrabold mt-3 leading-tight">{event.title}</h1>
+            <div className="flex flex-wrap gap-x-5 gap-y-2 mt-4 text-sm text-white/90">
+              <span className="flex items-center gap-1.5"><Calendar className="w-4 h-4" /> {formatDateLong(event.dateISO)}</span>
+              {event.time ? <span className="flex items-center gap-1.5"><Clock className="w-4 h-4" /> {event.time}</span> : null}
+              <span className="flex items-center gap-1.5">
+                <MapPin className="w-4 h-4" /> {eventLocation(event)}
+              </span>
             </div>
-
-            {/* Navigation */}
-            <nav className="hidden md:flex space-x-8">
-              {navItems.map(({ label, path }) => (
-                <button
-                  key={label}
-                  onClick={() => handleNavClick(label, path)}
-                  className={`text-sm font-medium transition-colors ${
-                    activeTab === label
-                      ? 'text-purple-600 border-b-2 border-purple-600'
-                      : 'text-gray-600 hover:text-purple-600'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </nav>
-
-            {/* Search and Profile */}
-            <div className="flex items-center space-x-4">
-              <div className="relative hidden md:block">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                <input
-                  type="text"
-                  placeholder="Search for events..."
-                  className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent w-64"
-                />
-              </div>
-              <button className="p-2 text-gray-600 hover:text-purple-600 transition-colors">
-                <Bell className="w-5 h-5" />
-              </button>
-              
-             {user ? (
-  <div className="flex items-center space-x-4">
-    <div className="w-8 h-8 bg-purple-500 rounded-full flex items-center justify-center">
-      <span className="text-white text-sm font-medium">
-        {user.displayName
-          ? user.displayName.charAt(0).toUpperCase()
-          : user.email.charAt(0).toUpperCase()}
-      </span>
-    </div>
-    <button
-      onClick={handleSignOut}
-      className="text-sm font-medium text-gray-600 hover:text-purple-600 transition-colors"
-    >
-      Sign Out
-    </button>
-  </div>
-) : (
-  <div className="flex items-center space-x-2">
-    <Link
-      to="/login"
-      className="text-sm font-medium text-gray-600 hover:text-purple-600 transition-colors"
-    >
-      Login
-    </Link>
-    <Link
-      to="/signup"
-      className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
-    >
-      Sign Up
-    </Link>
-  </div>
-)}
-
-  </div>
-   </div>
-   </div>
-</header>
-
-
-      {/* Event Hero Section */}
-      <div className="bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="flex items-start justify-between">
-            <div className="flex-1">
-              <div className="flex items-center space-x-2 text-sm text-gray-500 mb-2">
-                <span>🏢 Executive Event Connection and Marketing Summit</span>
-                <span>•</span>
-                <span>📅 November 15, 2024 | 8:00 AM - 5:00 PM EAT</span>
-              </div>
-              <h1 className="text-3xl font-bold text-gray-900 mb-4">
-                Join leading experts and innovators at the Digital Marketing Summit 2024 to explore the latest trends, strategies, and technologies shaping the future of digital marketing.
-              </h1>
-              <p className="text-gray-600 mb-6 max-w-4xl">
-                This summit offers a unique opportunity to gain actionable insights, network with industry peers, and discover cutting-edge solutions that can transform your marketing efforts. Key topics include: interactive workshops, and panel discussions will cover topics such as AI in marketing, content strategy, SEO, social media engagement, and data analytics. Don't miss this chance to elevate your skills and connect with the brightest minds in the digital space.
-              </p>
-              <button className="bg-purple-600 text-white px-6 py-3 rounded-lg font-medium hover:bg-purple-700 transition-colors flex items-center space-x-2">
-                <Bell className="w-4 h-4" />
-                <span>Connect with Attendees</span>
-              </button>
-            </div>
-            <div className="ml-8 flex space-x-2">
-              <button className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50">
-                <Heart className="w-5 h-5 text-gray-600" />
-              </button>
-              <button className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50">
-                <Share2 className="w-5 h-5 text-gray-600" />
-              </button>
-            </div>
+          </div>
+          <div className="flex sm:flex-col gap-2">
+            <button
+              onClick={toggleFavorite}
+              className="flex-1 inline-flex items-center justify-center gap-2 bg-white/15 hover:bg-white/25 px-4 py-2.5 rounded-xl text-sm font-semibold"
+            >
+              <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current text-pink-300' : ''}`} />
+              {isFavorite ? 'Saved' : 'Save'}
+            </button>
+            <button
+              onClick={shareEvent}
+              className="flex-1 inline-flex items-center justify-center gap-2 bg-white/15 hover:bg-white/25 px-4 py-2.5 rounded-xl text-sm font-semibold"
+            >
+              <Share2 className="w-4 h-4" /> Share
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Left Column */}
-          <div className="lg:col-span-2">
-            {/* Tabs */}
-            <div className="bg-white rounded-lg shadow-sm mb-6">
-              <div className="border-b border-gray-200">
-                <nav className="flex space-x-8 px-6">
-                  <button
-                    onClick={() => setActiveTab('about')}
-                    className={`py-4 px-1 border-b-2 font-medium text-sm ${
-                      activeTab === 'about'
-                        ? 'border-purple-500 text-purple-600'
-                        : 'border-transparent text-gray-500 hover:text-gray-700'
-                    }`}
-                  >
-                    About the Event
-                  </button>
-                  <button
-                    onClick={() => setActiveTab('schedule')}
-                    className={`py-4 px-1 border-b-2 font-medium text-sm ${
-                      activeTab === 'schedule'
-                        ? 'border-purple-500 text-purple-600'
-                        : 'border-transparent text-gray-500 hover:text-gray-700'
-                    }`}
-                  >
-                    Event Schedule
-                  </button>
-                  <button
-                    onClick={() => setActiveTab('organizers')}
-                    className={`py-4 px-1 border-b-2 font-medium text-sm ${
-                      activeTab === 'organizers'
-                        ? 'border-purple-500 text-purple-600'
-                        : 'border-transparent text-gray-500 hover:text-gray-700'
-                    }`}
-                  >
-                    Meet the Organizers
-                  </button>
-                </nav>
-              </div>
+      <Notice type={notice.type} message={notice.message} onClose={() => setNotice({ type: 'error', message: '' })} />
 
-              <div className="p-6">
-                {activeTab === 'about' && (
-                  <div>
-                    <p className="text-gray-600 mb-4">
-                      Join leading experts and innovators at the Digital Marketing Summit 2024 to explore the latest trends, strategies, and technologies shaping the future of digital marketing. This summit offers a unique opportunity to gain actionable insights, network with industry peers, and discover cutting-edge solutions that can transform your marketing efforts.
-                    </p>
-                    <p className="text-gray-600">
-                      Key topics include: interactive workshops, and panel discussions will cover topics such as AI in marketing, content strategy, SEO, social media engagement, and data analytics. Don't miss this chance to elevate your skills and connect with the brightest minds in the digital space.
-                    </p>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left */}
+        <div className="lg:col-span-2 space-y-6">
+          {event.media?.length ? (
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5">
+              <h2 className="text-lg font-bold text-gray-900 mb-3">Photos & videos</h2>
+              <div className="flex gap-3 overflow-x-auto pb-1">
+                {event.media.map((item, i) => (
+                  <div key={`${item.url}-${i}`} className="flex-shrink-0 w-64 sm:w-72 rounded-xl overflow-hidden border border-gray-100 bg-black aspect-video">
+                    {item.type === 'video' ? (
+                      <video src={item.url} controls playsInline preload="metadata" className="w-full h-full object-contain" />
+                    ) : (
+                      <img src={item.url} alt={`${event.title} media ${i + 1}`} className="w-full h-full object-cover" />
+                    )}
                   </div>
-                )}
+                ))}
+              </div>
+            </div>
+          ) : null}
 
-                {activeTab === 'schedule' && (
-                  <div className="space-y-4">
-                    {schedule.map((item, index) => (
-                      <div key={index} className="flex items-center space-x-4 p-4 bg-gray-50 rounded-lg">
-                        <div className="flex items-center justify-center w-16 h-16 bg-purple-100 rounded-lg">
-                          <Clock className="w-6 h-6 text-purple-600" />
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm">
+            <div className="border-b border-gray-100 px-5 flex gap-6 overflow-x-auto">
+              {tabs.map((t) => (
+                <button
+                  key={t.key}
+                  onClick={() => setTab(t.key)}
+                  className={`py-4 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${
+                    tab === t.key ? 'border-purple-600 text-purple-600' : 'border-transparent text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <div className="p-5 sm:p-6">
+              {tab === 'about' && (
+                <p className="text-gray-700 leading-relaxed whitespace-pre-line">
+                  {event.description || 'The organizer has not added a description yet.'}
+                </p>
+              )}
+              {tab === 'schedule' && (
+                event.schedule?.length ? (
+                  <div className="space-y-3">
+                    {event.schedule.map((item, i) => (
+                      <div key={`${item.time}-${i}`} className="flex items-center gap-4 p-4 bg-gray-50 rounded-xl">
+                        <div className="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                          <Clock className="w-5 h-5 text-purple-600" />
                         </div>
                         <div>
-                          <div className="text-sm text-purple-600 font-medium">{item.time}</div>
-                          <div className="font-medium text-gray-900">{item.title}</div>
+                          <p className="text-sm text-purple-600 font-semibold">{item.time}</p>
+                          <p className="font-medium text-gray-900">{item.title}</p>
                         </div>
                       </div>
                     ))}
                   </div>
-                )}
-
-                {activeTab === 'organizers' && (
-                  <div className="space-y-4">
-                    <div className="flex items-center space-x-4">
-                      <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center">
-                        <Building2 className="w-8 h-8 text-blue-600" />
+                ) : (
+                  <p className="text-gray-500 text-sm">The organizer has not published a schedule yet.</p>
+                )
+              )}
+              {tab === 'organizers' && (
+                <div className="space-y-4">
+                  {(event.organizers?.length ? event.organizers : [{ name: 'EventPadi organizer', role: 'Organizer' }]).map((org) => (
+                    <div key={org.name} className="flex items-center gap-3">
+                      <div className="w-12 h-12 bg-purple-50 rounded-full flex items-center justify-center">
+                        <Building2 className="w-6 h-6 text-purple-600" />
                       </div>
                       <div>
-                        <h3 className="font-semibold text-gray-900">Global Marketing Co.</h3>
-                        <p className="text-gray-600">Lead Organizer</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center space-x-4">
-                      <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center">
-                        <Building2 className="w-8 h-8 text-green-600" />
-                      </div>
-                      <div>
-                        <h3 className="font-semibold text-gray-900">Digital Innovations Inc.</h3>
-                        <p className="text-gray-600">Co-Organizer</p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Discussions & Q&A */}
-            <div className="bg-white rounded-lg shadow-sm">
-              <div className="p-6 border-b border-gray-200">
-                <h3 className="text-lg font-semibold text-gray-900">Discussions & Q&A</h3>
-              </div>
-              <div className="p-6">
-                <div className="space-y-4 mb-6">
-                  {discussions.map((discussion, index) => (
-                    <div key={index} className="flex space-x-3">
-                      <div className="flex-shrink-0">
-                        <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center">
-                          <span className="text-sm font-medium text-purple-600">
-                            {discussion.user.charAt(0)}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex-1">
-                        <div className="flex items-center space-x-2">
-                          <span className="font-medium text-gray-900">{discussion.user}</span>
-                          <span className="text-sm text-gray-500">{discussion.time}</span>
-                        </div>
-                        <p className="text-gray-600 mt-1">{discussion.question}</p>
-                        <button className="text-sm text-purple-600 hover:text-purple-700 mt-2">
-                          {discussion.replies} replies
-                        </button>
+                        <p className="font-semibold text-gray-900">{org.name}</p>
+                        <p className="text-sm text-gray-500">{org.role}</p>
                       </div>
                     </div>
                   ))}
                 </div>
-
-                <div className="border-t border-gray-200 pt-4">
-                  <textarea
-                    value={question}
-                    onChange={(e) => setQuestion(e.target.value)}
-                    placeholder="Ask a question about the discussion..."
-                    className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent resize-none"
-                    rows={3}
-                  />
-                  <div className="flex justify-end mt-3">
-                    <button className="bg-purple-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-purple-700 transition-colors">
-                      Post
-                    </button>
-                  </div>
-                </div>
-              </div>
+              )}
             </div>
           </div>
 
-          {/* Right Column */}
-          <div className="space-y-6">
-            {/* Who's Going */}
-            <div className="bg-white rounded-lg shadow-sm">
-              <div className="p-6 border-b border-gray-200">
-                <h3 className="text-lg font-semibold text-gray-900">Who's Going?</h3>
-              </div>
-              <div className="p-6">
-                <div className="space-y-4">
-                  {attendees.map((attendee, index) => (
-                    <div key={index} className="flex items-center justify-between">
-                      <div className="flex items-center space-x-3">
-                        <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
-                          <span className="text-lg">{attendee.avatar}</span>
-                        </div>
-                        <div>
-                          <div className="font-medium text-gray-900">{attendee.name}</div>
-                          <div className="text-sm text-gray-500">{attendee.role}</div>
-                        </div>
-                      </div>
-                      <button className="text-purple-600 hover:text-purple-700 text-sm font-medium">
-                        Message
+          {/* Attendees */}
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 sm:p-6">
+            <h2 className="text-lg font-bold text-gray-900 mb-1 flex items-center gap-2">
+              <Users className="w-5 h-5 text-purple-600" /> Who is going
+            </h2>
+            <p className="text-sm text-gray-500 mb-4">
+              Only people going to this event can message each other. Every chat needs the other person to accept your request first.
+            </p>
+            {!canSeeAttendees ? (
+              <p className="text-sm text-gray-500">Reserve your spot to see who is going and to message them.</p>
+            ) : attendees.length === 0 ? (
+              <p className="text-sm text-gray-500">No reservations yet. Be the first to reserve a spot.</p>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {attendees.map((a) => (
+                  <div key={a.id} className="flex items-center gap-3 py-3">
+                    <Avatar name={a.userName || 'U'} size="sm" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-gray-900 truncate">{a.userName || 'EventPadi user'}</p>
+                      <p className="text-xs text-gray-500">Going{a.createdAt ? ` · ${timeAgo(a.createdAt)}` : ''}</p>
+                    </div>
+                    {a.uid !== user.uid ? (
+                      <button
+                        onClick={() => messageAttendee(a)}
+                        className="inline-flex items-center gap-1.5 border border-purple-600 text-purple-700 hover:bg-purple-50 px-3 py-1.5 rounded-xl text-xs font-semibold"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" /> Message
                       </button>
-                    </div>
-                  ))}
-                </div>
+                    ) : (
+                      <span className="text-xs font-semibold text-gray-500">You</span>
+                    )}
+                  </div>
+                ))}
               </div>
+            )}
+          </div>
+
+          {/* Q&A */}
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 sm:p-6">
+            <h2 className="text-lg font-bold text-gray-900 mb-4">Questions & answers</h2>
+            <textarea
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              placeholder="Ask the organizer or other attendees..."
+              rows={3}
+              className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 resize-none"
+            />
+            <div className="flex justify-end mt-3">
+              <button
+                onClick={submitQuestion}
+                disabled={posting || !question.trim()}
+                className="bg-purple-600 hover:bg-purple-700 disabled:bg-purple-300 text-white px-5 py-2 rounded-xl text-sm font-semibold"
+              >
+                {posting ? 'Posting...' : 'Post question'}
+              </button>
             </div>
 
-            {/* Event Location */}
-            <div className="bg-white rounded-lg shadow-sm">
-              <div className="p-6 border-b border-gray-200">
-                <h3 className="text-lg font-semibold text-gray-900">Event Location</h3>
-              </div>
-              <div className="p-6">
-                <div className="flex items-center space-x-2 text-gray-600 mb-4">
-                  <MapPin className="w-5 h-5" />
-                  <span>Singapore Expo Convention and Exhibition Centre</span>
-                </div>
-                <div className="bg-gray-100 rounded-lg h-32 flex items-center justify-center">
-                  <span className="text-gray-500">Map View</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Connect & Network */}
-            <div className="bg-white rounded-lg shadow-sm">
-              <div className="p-6 border-b border-gray-200">
-                <h3 className="text-lg font-semibold text-gray-900">Connect & Network</h3>
-              </div>
-              <div className="p-6">
-                <p className="text-gray-600 text-sm mb-4">
-                  Ready to find opportunities to expand your attendance and grow your network with attendees?
-                </p>
-                <button className="w-full bg-purple-600 text-white py-3 rounded-lg font-medium hover:bg-purple-700 transition-colors">
-                  Find Connections
-                </button>
-                <div className="text-center mt-3">
-                  <span className="text-sm text-gray-500">30 members online</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Related Events */}
-            <div className="bg-white rounded-lg shadow-sm">
-              <div className="p-6 border-b border-gray-200">
-                <h3 className="text-lg font-semibold text-gray-900">Related Events</h3>
-              </div>
-              <div className="p-6">
-                <div className="space-y-4">
-                  {relatedEvents.map((event, index) => (
-                    <div key={index} className="flex items-center space-x-3">
-                      <div className="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center">
-                        <span className="text-xl">{event.image}</span>
+            <div className="mt-6 space-y-4">
+              {discussions.length === 0 ? (
+                <p className="text-sm text-gray-500">No questions yet. Be the first to ask something.</p>
+              ) : (
+                discussions.map((d) => (
+                  <div key={d.id} className="flex gap-3">
+                    <Avatar name={d.authorName} size="sm" />
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-sm text-gray-900">{d.authorName}</span>
+                        <span className="text-xs text-gray-500">{timeAgo(d.createdAt)}</span>
                       </div>
-                      <div className="flex-1">
-                        <div className="font-medium text-gray-900 text-sm">{event.title}</div>
-                        <div className="text-xs text-gray-500">{event.date}</div>
-                        <div className="text-xs text-gray-500">{event.location}</div>
-                      </div>
+                      <p className="text-gray-700 text-sm mt-1 leading-relaxed">{d.text}</p>
                     </div>
-                  ))}
-                </div>
-              </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Footer */}
-      {/* <footer className="bg-white border-t border-gray-200 mt-16"> */}
-              <footer className="bg-gray-900 text-white py-12">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                  <div className="text-center">
-                    <div className="flex items-center justify-center space-x-2 mb-6">
-                      <div className="w-8 h-8 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg flex items-center justify-center">
-                        <Calendar className="w-5 h-5 text-white" />
-                      </div>
-                      <span className="text-2xl font-bold">EventPadi</span>
-                    </div>
-                    <p className="text-gray-400 mb-6">Stay up-to-date with EventPadi</p>
-                    <div className="flex justify-center space-x-4 mb-8">
-                      <input
-                        type="email"
-                        placeholder="Enter your email"
-                        className="px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                      />
-                      <button className="bg-purple-600 hover:bg-purple-700 px-6 py-2 rounded-lg font-medium transition-colors">
-                        Subscribe
-                      </button>
-                    </div>
+        {/* Right */}
+        <div className="space-y-5">
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-sm text-gray-500">Ticket price</span>
+              <span className="text-2xl font-extrabold text-purple-700">{formatPrice(event.price)}</span>
+            </div>
+            <p className="text-sm text-gray-600 flex items-center gap-1.5 mb-4">
+              <Users className="w-4 h-4" /> {attendeesCount.toLocaleString()} people going
+            </p>
+            {event.status !== 'pending' && event.status !== 'rejected' ? (
+              <Button
+                title={isGoing ? "You're going · Tap to cancel" : 'Reserve your spot'}
+                icon={isGoing ? CheckCircle2 : Ticket}
+                variant={isGoing ? 'outline' : 'primary'}
+                onClick={toggleGoing}
+                loading={busy}
+                className="w-full"
+              />
+            ) : (
+              <div className="flex items-center gap-2 text-sm text-gray-500">
+                <ShieldAlert className="w-4 h-4" />
+                {EVENT_STATUS_LABEL[event.status] || event.status}
+              </div>
+            )}
+            {isOwner ? (
+              <Link to="/organizer" className="block text-center mt-3 text-xs font-semibold text-purple-600 hover:text-purple-700">
+                Open organizer dashboard
+              </Link>
+            ) : null}
+          </div>
+
+          {isOwner ? (
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+              <h3 className="font-bold text-gray-900 mb-2">Review status</h3>
+              <p className="text-sm text-gray-600">
+                {EVENT_STATUS_LABEL[event.status] || event.status}
+                {profile?.role === 'organizer' && event.status === 'pending'
+                  ? ` · Organizer: ${ORGANIZER_STATUS_LABEL[profile.organizerStatus] || profile.organizerStatus}`
+                  : ''}
+              </p>
+            </div>
+          ) : null}
+
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <h3 className="font-bold text-gray-900 mb-3">Location</h3>
+            <p className="text-sm text-gray-600 flex items-start gap-2">
+              <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0 text-purple-600" />
+              <span>
+                {event.isOnline ? 'This is an online event. Joining details are shared by the organizer.' : eventLocation(event)}
+              </span>
+            </p>
+          </div>
+
+          {related.length > 0 ? (
+            <div>
+              <h3 className="font-bold text-gray-900 mb-3">Similar events</h3>
+              <div className="space-y-4">
+                {related.map((item) => (
+                  <div key={item.id} className="relative">
+                    <EventCard event={item} onOpen={() => navigate(`/event-details/${item.id}`)} />
                   </div>
-                  
-                  <div className="border-t border-gray-800 pt-8 flex flex-col md:flex-row justify-between items-center">
-                    <p className="text-gray-400 text-sm">© 2025 EventPadi</p>
-                    {/* <div className="flex items-center space-x-2 mt-4 md:mt-0">
-                      <span className="text-gray-400 text-sm">Made with</span>
-                      <div className="flex items-center space-x-1">
-                        <span className="text-blue-400 font-semibold">Visily</span>
-                      </div>
-                    </div> */}
-                  </div>
-                </div>
-              </footer>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
-};
-
-export default EventDetails;
+}

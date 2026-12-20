@@ -1,0 +1,76 @@
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { onAuthStateChanged, signOut as fbSignOut, updateProfile as fbUpdateProfile } from 'firebase/auth';
+import { auth } from '../lib/firebase';
+import { ensureUserProfile, subscribeProfile, updateProfile } from '../lib/api';
+
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [initializing, setInitializing] = useState(true);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      setUser(currentUser);
+      if (currentUser) {
+        try {
+          await ensureUserProfile(currentUser);
+        } catch (e) {
+          // Profile can still be created on the next sign in.
+        }
+      } else {
+        setProfile(null);
+      }
+      setInitializing(false);
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    return subscribeProfile(
+      user.uid,
+      (data) => {
+        if (data) setProfile(data);
+      },
+      () => {}
+    );
+  }, [user]);
+
+  const signOut = useCallback(async () => {
+    await fbSignOut(auth);
+  }, []);
+
+  const saveProfile = useCallback(
+    async (data) => {
+      if (!user) return;
+      await updateProfile(user.uid, data);
+      if (data.displayName) {
+        try {
+          await fbUpdateProfile(user, { displayName: data.displayName });
+        } catch (e) {
+          // The Firestore profile is the source of truth in the app.
+        }
+      }
+    },
+    [user]
+  );
+
+  const displayName =
+    profile?.displayName || user?.displayName || (user?.email ? user.email.split('@')[0] : '');
+
+  return (
+    <AuthContext.Provider
+      value={{ user, profile, initializing, displayName, signOut, saveProfile }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  return ctx;
+}
