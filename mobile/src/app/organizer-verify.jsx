@@ -7,7 +7,7 @@ import { Screen, Field, Button, Chip, Notice } from '../components/ui';
 import { useColors } from '../context/ThemeContext';
 import { radius, shadow } from '../theme';
 import { becomeOrganizer, submitOrganizerVerification } from '../lib/api';
-import { uploadPrivateDoc, safeName } from '../lib/upload';
+import { uploadPrivateDoc, verifyOrganizerIdentity, safeName } from '../lib/upload';
 import { useAuth } from '../context/AuthContext';
 
 const ID_TYPES = ['National ID', 'Passport', "Driver's licence", 'Voter card'];
@@ -30,6 +30,7 @@ export default function OrganizerVerifyScreen() {
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState('');
   const [error, setError] = useState('');
+  const [livenessUrls, setLivenessUrls] = useState([]);
 
   useEffect(() => {
     if (profile) {
@@ -67,6 +68,41 @@ export default function OrganizerVerifyScreen() {
     }
   };
 
+  const LIVENESS_STEPS = [
+    'Look straight at the camera',
+    'Turn your head to the left',
+    'Turn your head to the right',
+  ];
+
+  const takeLivenessPhoto = async () => {
+    setError('');
+    const step = livenessUrls.length;
+    if (step >= 3) return;
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        return setError('Allow camera access in your phone settings to do the liveness check.');
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        cameraType: ImagePicker.CameraType.front,
+        quality: 0.7,
+      });
+      if (result.canceled || !result.assets?.length) return;
+      const asset = result.assets[0];
+      setUploading('liveness');
+      const name = safeName(asset.fileName || `liveness-${step + 1}.jpg`);
+      const type = asset.mimeType || 'image/jpeg';
+      const token = await user.getIdToken();
+      const ref = await uploadPrivateDoc(token, { uri: asset.uri, name, type });
+      setLivenessUrls((prev) => (prev.length === step ? [...prev, ref] : prev));
+    } catch (e) {
+      setError(e?.message || 'Could not take the liveness photo. Try again.');
+    } finally {
+      setUploading('');
+    }
+  };
+
   const submit = async () => {
     setError('');
     if (!form.legalName.trim()) return setError('Enter your full legal name.');
@@ -74,8 +110,26 @@ export default function OrganizerVerifyScreen() {
     if (!form.idNumber.trim()) return setError('Enter your ID number.');
     if (!form.idDocumentUrl.trim()) return setError('Add a photo of your ID document.');
     if (!form.eventEvidence.trim()) return setError('Describe the event or events you plan to host.');
+    if (livenessUrls.length !== 3) return setError('Complete the liveness check before you send your details.');
 
     setBusy(true);
+    let checks;
+    try {
+      const token = await user.getIdToken();
+      checks = await verifyOrganizerIdentity(token, {
+        legalName: form.legalName.trim(),
+        idType: form.idType,
+        idNumber: form.idNumber.trim(),
+        idDocumentUrl: form.idDocumentUrl.trim(),
+        livenessUrls,
+      });
+    } catch (e) {
+      const reasons = Array.isArray(e?.reasons) ? e.reasons : [e?.message || 'Could not check your details. Try again.'];
+      setError(reasons.slice(0, 3).join(' '));
+      setBusy(false);
+      return;
+    }
+
     try {
       await submitOrganizerVerification(user.uid, {
         legalName: form.legalName.trim(),
@@ -86,10 +140,12 @@ export default function OrganizerVerifyScreen() {
         organizationName: form.organizationName.trim(),
         eventEvidence: form.eventEvidence.trim(),
         eventEvidenceUrl: form.eventEvidenceUrl.trim(),
+        livenessUrls,
+        check: checks,
       });
       router.replace('/profile');
     } catch (e) {
-      setError('Could not send your verification. Check your connection and try again.');
+      setError('Your details passed the check, but we could not send them. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -164,13 +220,39 @@ export default function OrganizerVerifyScreen() {
             ))}
           </ScrollView>
           <Field label="ID number" placeholder="Your ID document number" value={form.idNumber} onChangeText={(v) => set('idNumber', v)} />
-          <Text style={styles.label}>ID document photo</Text>
+          <Text style={styles.label}>ID document photo (front)</Text>
           <TouchableOpacity style={styles.uploadBox} onPress={() => pickAndUpload('id')} disabled={uploading !== ''} activeOpacity={0.85}>
             <Ionicons name={form.idDocumentUrl ? 'checkmark-circle' : 'cloud-upload-outline'} size={20} color={colors.primary} />
             <Text style={styles.uploadText}>
-              {uploading === 'id' ? 'Uploading...' : form.idDocumentUrl ? 'Document added. Tap to replace.' : 'Choose a photo of your ID'}
+              {uploading === 'id' ? 'Uploading...' : form.idDocumentUrl ? 'Document added. Tap to replace.' : 'Choose a clear photo of the front'}
             </Text>
           </TouchableOpacity>
+          <Text style={styles.small}>All four corners and your face must show. We read the photo before review.</Text>
+
+          <Text style={styles.section}>3. Liveness check</Text>
+          <Text style={styles.infoText}>
+            Take 3 live photos with your front camera. Look straight, turn left, then turn right. We compare them with your ID photo.
+          </Text>
+          {livenessUrls.length === 3 ? (
+            <View style={styles.infoCard}>
+              <Text style={[styles.uploadText, { color: colors.success || '#059669', marginLeft: 0 }]}>Liveness photos added (3 of 3)</Text>
+              <TouchableOpacity onPress={() => setLivenessUrls([])} disabled={uploading !== '' || busy} activeOpacity={0.8}>
+                <Text style={{ marginTop: 8, color: colors.primary, fontWeight: '700', fontSize: 13 }}>Start the liveness check again</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <>
+              <Text style={[styles.label, { color: colors.primary }]}>
+                Step {livenessUrls.length + 1} of 3: {LIVENESS_STEPS[livenessUrls.length]}
+              </Text>
+              <TouchableOpacity style={styles.uploadBox} onPress={takeLivenessPhoto} disabled={uploading !== '' || busy} activeOpacity={0.85}>
+                <Ionicons name="camera-outline" size={20} color={colors.primary} />
+                <Text style={styles.uploadText}>
+                  {uploading === 'liveness' ? 'Uploading photo...' : `Take live photo ${livenessUrls.length + 1} of 3`}
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
 
           <Text style={styles.section}>2. About your events</Text>
           <Field label="Organization or brand name (optional)" placeholder="e.g. Lagos Creators Club" value={form.organizationName} onChangeText={(v) => set('organizationName', v)} />
@@ -189,7 +271,7 @@ export default function OrganizerVerifyScreen() {
             </Text>
           </TouchableOpacity>
 
-          <Button title="Send for review" onPress={submit} loading={busy} disabled={uploading !== ''} style={{ marginTop: 16 }} />
+          <Button title={busy ? 'Checking your ID and liveness...' : 'Send for review'} onPress={submit} loading={busy} disabled={uploading !== ''} style={{ marginTop: 16 }} />
           <Text style={styles.small}>By sending this you confirm the details are true. False details can lead to a removed account.</Text>
         </>
       ) : null}

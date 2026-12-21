@@ -110,3 +110,26 @@ export async function openPrivateDoc(token, reference) {
   }
   return data.url;
 }
+
+// Check the ID number, document, liveness photos and face match on the server.
+export async function verifyOrganizerIdentity(token, details) {
+  let response;
+  let result = {};
+  try {
+    response = await fetch(`${API_BASE}/api/verify-organizer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(details),
+    });
+    result = await response.json().catch(() => ({}));
+  } catch {
+    throw new Error('No connection. Check your network and try again.');
+  }
+  if (!response.ok || !result.ok) {
+    const message = result.error || 'Could not check your details. Try again.';
+    const error = new Error(message);
+    error.reasons = Array.isArray(result.errors) ? result.errors : [message];
+    throw error;
+  }
+  return result.checks || {};
+}

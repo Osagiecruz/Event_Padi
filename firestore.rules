@@ -44,7 +44,9 @@ service cloud.firestore {
         && (
           request.resource.data.get('organizerStatus', 'none') == resource.data.get('organizerStatus', 'none')
           || (request.resource.data.get('organizerStatus', '') == 'pending'
-            && resource.data.get('organizerStatus', 'none') in ['none', 'unverified', 'rejected'])
+            && resource.data.get('organizerStatus', 'none') in ['none', 'unverified', 'rejected']
+            && request.resource.data.get('verification', {}).get('check', {}).get('passed', false) == true
+            && request.resource.data.get('verification', {}).get('livenessUrls', []).size() == 3)
           || (request.resource.data.get('organizerStatus', '') == 'unverified'
             && resource.data.get('organizerStatus', 'none') in ['none', 'unverified'])
         ));

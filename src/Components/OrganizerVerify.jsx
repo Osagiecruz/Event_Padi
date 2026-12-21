@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, BadgeCheck, ShieldCheck, Upload } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Camera, CheckCircle2, ShieldCheck, Upload } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { becomeOrganizer, submitOrganizerVerification } from '../lib/api';
-import { uploadPrivateDoc } from '../lib/upload';
+import { uploadPrivateDoc, verifyOrganizerIdentity } from '../lib/upload';
 import { Field, Notice } from './ui';
+import LivenessCheck from './LivenessCheck';
 
 const ID_TYPES = ['National ID card', 'International passport', "Driver's licence", 'Voter card'];
 
@@ -24,6 +25,9 @@ export default function OrganizerVerify() {
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState('');
   const [error, setError] = useState('');
+  const [livenessUrls, setLivenessUrls] = useState([]);
+  const [livenessPreviews, setLivenessPreviews] = useState([]);
+  const [showLiveness, setShowLiveness] = useState(false);
 
   useEffect(() => {
     if (profile) {
@@ -41,6 +45,9 @@ export default function OrganizerVerify() {
   const upload = async (kind, file) => {
     if (!file) return;
     setError('');
+    if (kind === 'id' && !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      return setError('Upload a JPG or PNG photo of the front of your ID. We need to read the photo and face on it.');
+    }
     setUploading(kind);
     try {
       if (file.size > 10 * 1024 * 1024) throw new Error('That file is larger than 10 MB. Pick a smaller file.');
@@ -51,10 +58,34 @@ export default function OrganizerVerify() {
         [kind === 'id' ? 'idDocumentUrl' : 'eventEvidenceUrl']: ref,
       }));
     } catch (err) {
-      setError(err?.message || 'Could not upload the file. Photos and PDF files up to 10 MB work best. You can also paste a link.');
+      setError(err?.message || 'Could not upload the file. JPG and PNG photos up to 10 MB work best.');
     } finally {
       setUploading('');
     }
+  };
+
+  const finishLiveness = async (files) => {
+    setShowLiveness(false);
+    setError('');
+    setUploading('liveness');
+    try {
+      const token = await user.getIdToken();
+      const refs = [];
+      for (const file of files) refs.push(await uploadPrivateDoc(token, file));
+      livenessPreviews.forEach((url) => URL.revokeObjectURL(url));
+      setLivenessUrls(refs);
+      setLivenessPreviews(files.map((f) => URL.createObjectURL(f)));
+    } catch (err) {
+      setError(err?.message || 'Could not upload the liveness photos. Try again.');
+    } finally {
+      setUploading('');
+    }
+  };
+
+  const clearLiveness = () => {
+    livenessPreviews.forEach((url) => URL.revokeObjectURL(url));
+    setLivenessUrls([]);
+    setLivenessPreviews([]);
   };
 
   const submit = async (e) => {
@@ -62,11 +93,29 @@ export default function OrganizerVerify() {
     setError('');
     if (!form.legalName.trim()) return setError('Enter your full legal name.');
     if (!form.idNumber.trim()) return setError('Enter your ID number.');
-    if (!form.idDocumentUrl.trim()) return setError('Upload your ID document or paste a link to it.');
+    if (!form.idDocumentUrl.trim()) return setError('Upload a clear photo of the front of your ID.');
     if (!form.eventEvidence.trim()) return setError('Describe the event or events you plan to host.');
     if (!form.phone.trim()) return setError('Enter a phone number we can reach you on.');
+    if (livenessUrls.length !== 3) return setError('Complete the liveness check before you send your details.');
 
     setBusy(true);
+    let checks;
+    try {
+      const token = await user.getIdToken();
+      checks = await verifyOrganizerIdentity(token, {
+        legalName: form.legalName.trim(),
+        idType: form.idType,
+        idNumber: form.idNumber.trim(),
+        idDocumentUrl: form.idDocumentUrl.trim(),
+        livenessUrls,
+      });
+    } catch (err) {
+      const reasons = Array.isArray(err?.reasons) ? err.reasons : [err?.message || 'Could not check your details. Try again.'];
+      setError(reasons.slice(0, 3).join(' '));
+      setBusy(false);
+      return;
+    }
+
     try {
       await submitOrganizerVerification(user.uid, {
         legalName: form.legalName.trim(),
@@ -77,10 +126,13 @@ export default function OrganizerVerify() {
         organizationName: form.organizationName.trim(),
         eventEvidence: form.eventEvidence.trim(),
         eventEvidenceUrl: form.eventEvidenceUrl.trim(),
+        livenessUrls,
+        check: checks,
       });
+      clearLiveness();
       navigate('/profile');
     } catch {
-      setError('Could not send your verification. Please try again.');
+      setError('Your details passed the check, but we could not send them. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -169,24 +221,18 @@ export default function OrganizerVerify() {
             <Field label="ID number" value={form.idNumber} onChange={set('idNumber')} placeholder="Your ID document number" />
           </div>
           <div>
-            <p className="text-sm font-medium text-gray-700 mb-1.5">ID document photo or scan</p>
+            <p className="text-sm font-medium text-gray-700 mb-1.5">ID document photo (front)</p>
             <label className="flex items-center gap-2 border border-dashed border-gray-300 rounded-xl px-4 py-3 cursor-pointer hover:border-purple-400 text-sm text-gray-600">
               <Upload className="w-4 h-4 text-purple-600" />
-              {uploading === 'id' ? 'Uploading...' : form.idDocumentUrl ? 'Document added. Choose another file' : 'Choose a photo or PDF'}
+              {uploading === 'id' ? 'Uploading...' : form.idDocumentUrl ? 'Document added. Choose another photo' : 'Choose a JPG or PNG photo'}
               <input
                 type="file"
-                accept="image/*,application/pdf"
+                accept="image/jpeg,image/png,image/webp"
                 className="hidden"
                 onChange={(e) => upload('id', e.target.files?.[0])}
               />
             </label>
-            <Field
-              label="Or paste a link to the document"
-              value={form.idDocumentUrl}
-              onChange={set('idDocumentUrl')}
-              placeholder="https://..."
-              className="mt-2"
-            />
+            <p className="text-xs text-gray-500 mt-1.5">Use a clear photo of the front. All four corners and your face must show.</p>
           </div>
 
           <h2 className="text-lg font-bold text-gray-900 pt-2">2. About your events</h2>
@@ -215,12 +261,48 @@ export default function OrganizerVerify() {
             </label>
           </div>
 
+          <h2 className="text-lg font-bold text-gray-900 pt-2">3. Liveness check</h2>
+          <p className="text-sm text-gray-600">
+            Take 3 live photos with your front camera. Look straight, turn left, then turn right. We check that the same person is on your ID photo.
+          </p>
+          {livenessUrls.length === 3 ? (
+            <div className="border border-emerald-200 bg-emerald-50 rounded-xl p-4">
+              <p className="text-sm font-semibold text-emerald-800 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4" /> Liveness photos added
+              </p>
+              <div className="flex gap-2 mt-3">
+                {livenessPreviews.map((url, i) => (
+                  <img key={url} src={url} alt={`Liveness photo ${i + 1}`} className="w-16 h-16 rounded-lg object-cover border border-emerald-200" />
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => { clearLiveness(); setShowLiveness(true); }}
+                disabled={uploading !== '' || busy}
+                className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-purple-700 hover:text-purple-800 disabled:opacity-50"
+              >
+                <Camera className="w-4 h-4" /> Start the liveness check again
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowLiveness(true)}
+              disabled={uploading !== '' || busy}
+              className="w-full inline-flex items-center justify-center gap-2 border border-purple-300 text-purple-700 hover:bg-purple-50 disabled:opacity-60 py-3 rounded-xl font-semibold text-sm"
+            >
+              <Camera className="w-4 h-4" />
+              {uploading === 'liveness' ? 'Uploading liveness photos...' : 'Start liveness check'}
+            </button>
+          )}
+          {showLiveness ? <LivenessCheck onComplete={finishLiveness} onClose={() => setShowLiveness(false)} /> : null}
+
           <button
             type="submit"
             disabled={busy || uploading !== ''}
             className="w-full bg-purple-600 hover:bg-purple-700 disabled:bg-purple-300 text-white py-3 rounded-xl font-semibold"
           >
-            {busy ? 'Sending...' : 'Send for review'}
+            {busy ? 'Checking your ID and liveness...' : 'Send for review'}
           </button>
           <p className="text-xs text-gray-500">
             By sending this you confirm the details are true. False details can lead to a removed account.

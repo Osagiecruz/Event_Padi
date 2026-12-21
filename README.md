@@ -22,7 +22,7 @@ Both apps read the same collections in Firestore, so data created on one app app
 - **Chat:** real-time direct messages between EventPadi users.
 - **Access control:** event, community, chat, create-event and profile pages need a signed-in user.
 - **Account types:** at sign up a user picks **Event goer** or **Event organizer**. Only organizers can host events.
-- **Organizer verification:** an organizer sends their ID, phone number and event evidence for review. An admin verifies or rejects them with a note.
+- **Organizer verification:** an organizer sends their ID photo, ID number, phone number and event evidence for review. Before the form submits, the server checks that the ID number, ID type and legal name match the document text. The organizer must also take 3 live front-camera photos (straight, left, right). The server checks the head turn and compares the live face with the ID photo. An admin verifies or rejects them with a note.
 - **Event review:** every new event starts as **Pending review**. Only published events show in the public feed. The organizer follows the status in the organizer dashboard.
 - **Event media:** organizers upload photos and videos for an event (or paste a link).
 - **Attendee list and safer chat:** the event page lists who is going. Attendees of the same event can send a chat request. The other person must accept or decline before any reply is possible.
@@ -68,7 +68,7 @@ npm run lint
 
 Optional env overrides (see [.env.example](./.env.example)): `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_FIREBASE_MEASUREMENT_ID`, `VITE_CLOUDINARY_CLOUD_NAME`, `VITE_CLOUDINARY_UPLOAD_PRESET`, `VITE_API_BASE_URL`.
 
-Deploying the web app to Vercel: framework preset **Vite**, build command `npm run build`, output directory `dist`. The functions in [`api/`](./api) deploy with the site and serve `/api/doc-upload-sign` and `/api/doc-link`. Private document upload only works after these functions are deployed with `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` set in Vercel.
+Deploying the web app to Vercel: framework preset **Vite**, build command `npm run build`, output directory `dist`. The functions in [`api/`](./api) deploy with the site and serve `/api/doc-upload-sign`, `/api/doc-link` and `/api/verify-organizer`. The identity check uses `tesseract.js` for document text and `@vladmandic/face-api` with `sharp` for faces. It downloads the face models from a CDN, so the function needs internet access. `maxDuration` is 60 seconds. Private document upload only works after these functions are deployed with `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` set in Vercel.
 
 ## Run the mobile app
 
@@ -114,8 +114,10 @@ src/
   lib/catalog.js          starter events, groups, categories
   lib/format.js           date, price and time helpers
   lib/upload.js           Cloudinary uploads (public media, private documents)
-api/                      Vercel functions: doc-upload-sign, doc-link
+api/                      Vercel functions: doc-upload-sign, doc-link, verify-organizer
 server/cloud.js           token check and Cloudinary helpers for api/
+server/idRules.js         ID number, name and document text rules
+server/biometrics.js      OCR, face match and liveness pose checks
   Components/             Layout, Home, EventDiscovery, EventDetails, CreateEvent,
                           Community, ContactChat, Profile, Login, Signup, EventCard, ui
 ```
@@ -142,7 +144,7 @@ mobile/src/
 
 ## Firestore data model
 
-- `users/{uid}`: `displayName`, `email`, `city`, `bio`, `role` (`attendee` | `organizer` | `admin`), `organizerStatus` (`none` | `unverified` | `pending` | `verified` | `rejected`), `verification` (`legalName`, `phone`, `idType`, `idNumber`, `idDocumentUrl`, `organizationName`, `eventEvidence`, `eventEvidenceUrl`, `submittedAt`), `verificationDecision`, `favoriteEventIds[]`, `rsvpEventIds[]`, `joinedGroupIds[]`
+- `users/{uid}`: `displayName`, `email`, `city`, `bio`, `role` (`attendee` | `organizer` | `admin`), `organizerStatus` (`none` | `unverified` | `pending` | `verified` | `rejected`), `verification` (`legalName`, `phone`, `idType`, `idNumber`, `idDocumentUrl`, `organizationName`, `eventEvidence`, `eventEvidenceUrl`, `livenessUrls[]`, `check`, `submittedAt`), `verificationDecision`, `favoriteEventIds[]`, `rsvpEventIds[]`, `joinedGroupIds[]`
 - `events/{id}`: `title`, `category`, `emoji`, `dateISO`, `time`, `venue`, `city`, `description`, `price`, `isOnline`, `organizers[]`, `schedule[]`, `media[]` (`{type, url}`), `status` (`pending` | `published` | `rejected`), `reviewNote`, `createdBy`
 - `registrations/{eventId__uid}`: `eventId`, `eventTitle`, `uid`, `userName`, `userEmail`, `status: 'going'`, `createdAt`
 - `notifications/{id}`: `userId` (the organizer), `actorId`, `actorName`, `type`, `eventId`, `eventTitle`, `message`, `read`, `createdAt`

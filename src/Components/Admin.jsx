@@ -143,6 +143,23 @@ export default function Admin() {
                     }
                   />
                   <div className="sm:col-span-2">
+                    <dt className="text-xs font-semibold uppercase tracking-wide text-gray-400">Liveness photos</dt>
+                    <dd className="text-gray-700 mt-1">
+                      {Array.isArray(v.livenessUrls) && v.livenessUrls.length ? (
+                        <div className="flex flex-wrap gap-2">
+                          {v.livenessUrls.map((url, i) => (
+                            <DocLink key={url} value={url} label={`Liveness photo ${i + 1}`} onOpen={(e) => openDoc(e, url)} />
+                          ))}
+                        </div>
+                      ) : 'Not provided'}
+                    </dd>
+                    {v.check ? (
+                      <p className="text-xs text-gray-500 mt-1.5">
+                        Server check passed. Face match score: {v.check.faceDistance ?? '—'} (lower is closer). Checked {v.check.checkedAt ? timeAgo(new Date(v.check.checkedAt)) : ''}.
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="sm:col-span-2">
                     <dt className="text-xs font-semibold uppercase tracking-wide text-gray-400">Event evidence</dt>
                     <dd className="text-gray-700 mt-1 whitespace-pre-line">{v.eventEvidence || '—'}</dd>
                     {v.eventEvidenceUrl ? (
