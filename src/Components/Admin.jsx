@@ -233,11 +233,11 @@ export default function Admin() {
                 {ev.media?.length ? (
                   <div className="flex gap-2 overflow-x-auto mt-3">
                     {ev.media.map((m, i) => (
-                      <div key={`${m.url}-${i}`} className="w-28 h-20 rounded-lg overflow-hidden border border-gray-100 bg-black flex-shrink-0">
+                      <div key={`${m.url}-${i}`} className={`w-28 h-20 rounded-lg overflow-hidden border border-gray-100 flex-shrink-0 p-1 ${m.type === 'video' ? 'bg-black' : 'bg-[#0f0b24]'}`}>
                         {m.type === 'video' ? (
-                          <video src={m.url} className="w-full h-full object-cover" muted playsInline preload="metadata" />
+                          <video src={m.url} className="w-full h-full object-contain" muted playsInline preload="metadata" />
                         ) : (
-                          <img src={m.url} alt="Event media" className="w-full h-full object-cover" />
+                          <img src={m.url} alt="Event media" className="w-full h-full object-contain" />
                         )}
                       </div>
                     ))}

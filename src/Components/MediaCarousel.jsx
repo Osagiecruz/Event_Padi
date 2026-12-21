@@ -4,14 +4,20 @@ import { SEED_SLIDES } from '../lib/catalog';
 
 const srcOf = (slide) => slide?.url || slide?.uri || '';
 
-// Slideshow of real photos and videos. Slides crossfade every few seconds.
+// Photos stay longer and crossfade slowly. Videos play in their own box and
+// move on when they finish. Both fit inside their box without cropping.
+const IMAGE_WAIT = 7000;
+const VIDEO_WAIT = 15000;
+const IMAGE_FADE = 1100;
+const VIDEO_MOVE = 500;
+
 export default function MediaCarousel({
   slides,
   height = 260,
   className = '',
   showCaptions = true,
   showDots = true,
-  interval = 4800,
+  interval = IMAGE_WAIT,
   autoPlay = true,
   onPressSlide,
   rounded = true,
@@ -29,11 +35,16 @@ export default function MediaCarousel({
     setIndex(0);
   }, [key]);
 
+  const current = list[index] || list[0];
+  const currentIsVideo = current?.type === 'video';
+
   useEffect(() => {
     if (!autoPlay || count < 2) return undefined;
-    const timer = setInterval(() => setIndex((i) => (i + 1) % count), interval);
-    return () => clearInterval(timer);
-  }, [autoPlay, count, interval, key]);
+    // Videos move on when they end. The timer is only a fallback.
+    const wait = currentIsVideo ? VIDEO_WAIT : interval;
+    const timer = setTimeout(() => setIndex((i) => (i + 1) % count), wait);
+    return () => clearTimeout(timer);
+  }, [autoPlay, count, interval, key, index, currentIsVideo]);
 
   useEffect(() => {
     list.forEach((slide, i) => {
@@ -42,6 +53,7 @@ export default function MediaCarousel({
       if (!video) return;
       try {
         video.muted = true;
+        video.loop = count < 2;
         if (i === index) {
           const p = video.play();
           if (p && p.catch) p.catch(() => {});
@@ -52,9 +64,8 @@ export default function MediaCarousel({
         // The video starts on the next slide change.
       }
     });
-  }, [index, list, key]);
+  }, [index, list, key, count]);
 
-  const current = list[index] || list[0];
   const goPrev = (e) => {
     e?.stopPropagation();
     setIndex((i) => (i - 1 + count) % count);
@@ -66,36 +77,59 @@ export default function MediaCarousel({
 
   return (
     <div
-      className={`relative w-full overflow-hidden bg-gray-100 ${rounded ? 'rounded-3xl' : ''} ${
+      className={`relative w-full overflow-hidden bg-[#0f0b24] ${rounded ? 'rounded-3xl' : ''} ${
         onPressSlide ? 'cursor-pointer' : ''
       } ${className}`}
       style={{ height }}
       onClick={onPressSlide ? () => onPressSlide(current, index) : undefined}
     >
-      {list.map((slide, i) => (
-        <div
-          key={`${srcOf(slide)}-${i}`}
-          className="absolute inset-0 transition-opacity ease-in-out"
-          style={{ opacity: i === index ? 1 : 0, transitionDuration: '750ms' }}
-          aria-hidden={i !== index}
-        >
-          {slide.type === 'video' ? (
-            <video
-              ref={(el) => {
-                videosRef.current[i] = el;
-              }}
-              src={srcOf(slide)}
-              muted
-              loop
-              playsInline
-              preload="metadata"
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <img src={srcOf(slide)} alt={slide.title || ''} className="w-full h-full object-cover" />
-          )}
-        </div>
-      ))}
+      {list.map((slide, i) => {
+        const active = i === index;
+        const isVideo = slide.type === 'video';
+        const style = isVideo
+          ? {
+              opacity: active ? 1 : 0,
+              transform: active ? 'translateY(0)' : 'translateY(18px)',
+              transitionProperty: 'opacity, transform',
+              transitionDuration: `${VIDEO_MOVE}ms`,
+              transitionTimingFunction: 'ease-out',
+            }
+          : {
+              opacity: active ? 1 : 0,
+              transitionProperty: 'opacity',
+              transitionDuration: `${IMAGE_FADE}ms`,
+              transitionTimingFunction: 'ease-in-out',
+            };
+        return (
+          <div
+            key={`${srcOf(slide)}-${i}`}
+            className={`absolute inset-0 p-2 ${isVideo ? 'bg-black' : 'bg-[#0f0b24]'}`}
+            style={style}
+            aria-hidden={!active}
+          >
+            {isVideo ? (
+              <video
+                ref={(el) => {
+                  videosRef.current[i] = el;
+                }}
+                src={srcOf(slide)}
+                muted
+                loop={count < 2}
+                playsInline
+                preload="metadata"
+                onEnded={count > 1 ? goNext : undefined}
+                className="w-full h-full object-contain rounded-2xl bg-black"
+              />
+            ) : (
+              <img
+                src={srcOf(slide)}
+                alt={slide.title || ''}
+                className="w-full h-full object-contain rounded-2xl bg-[#0f0b24]"
+              />
+            )}
+          </div>
+        );
+      })}
 
       {showCaptions && (current?.title || current?.subtitle || current?.badge) ? (
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0a081c]/90 via-[#0a081c]/40 to-transparent px-5 pt-14 pb-5 pointer-events-none">

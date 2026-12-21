@@ -34,11 +34,11 @@ function MediaThumb({ item, colors, onRemove }) {
     if (isVideo) p.muted = true;
   });
   return (
-    <View style={{ width: 104, height: 80, borderRadius: radius.sm, overflow: 'hidden', marginRight: 8, marginBottom: 8, backgroundColor: '#000' }}>
+    <View style={{ width: 104, height: 80, borderRadius: radius.sm, overflow: 'hidden', marginRight: 8, marginBottom: 8, padding: 4, backgroundColor: isVideo ? '#000' : '#0f0b24' }}>
       {isVideo ? (
-        <VideoView player={player} style={{ width: '100%', height: '100%' }} nativeControls={false} contentFit="cover" />
+        <VideoView player={player} style={{ width: '100%', height: '100%' }} nativeControls={false} contentFit="contain" />
       ) : (
-        <Image source={{ uri: item.url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+        <Image source={{ uri: item.url }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
       )}
       <TouchableOpacity
         onPress={onRemove}

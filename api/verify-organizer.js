@@ -74,7 +74,7 @@ export default async function handler(req, res) {
       errors.push('We could not read your ID document. Upload a clear photo of the front.');
     } else {
       if (!numberOnDocument(format.number, text)) {
-        errors.push(`The ID number does not match the number on your ${idType}. Check it and try again.`);
+        errors.push(`The ID number does not match the number on your ${idType}. Enter the exact number printed on it.`);
       }
       if (!nameOnDocument(legalName, text).ok) {
         errors.push(`Your legal name does not match the name on your ${idType}. Use the full name printed on it.`);

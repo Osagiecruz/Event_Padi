@@ -319,11 +319,11 @@ export default function CreateEvent() {
           {media.length ? (
             <div className="grid grid-cols-3 gap-2 mt-3">
               {media.map((item, i) => (
-                <div key={`${item.url}-${i}`} className="relative rounded-xl overflow-hidden border border-gray-200 bg-gray-50 aspect-video">
+                <div key={`${item.url}-${i}`} className={`relative rounded-xl overflow-hidden border border-gray-200 aspect-video ${item.type === 'video' ? 'bg-black' : 'bg-[#0f0b24]'}`}>
                   {item.type === 'video' ? (
-                    <video src={item.url} className="w-full h-full object-cover" muted playsInline preload="metadata" />
+                    <video src={item.url} className="w-full h-full object-contain" muted playsInline preload="metadata" />
                   ) : (
-                    <img src={item.url} alt="Event media" className="w-full h-full object-cover" />
+                    <img src={item.url} alt="Event media" className="w-full h-full object-contain" />
                   )}
                   <button
                     type="button"

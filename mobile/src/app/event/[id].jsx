@@ -178,6 +178,8 @@ export default function EventDetailsScreen() {
 
   const attendeesCount = attendees.length;
   const mediaSlides = (event.media || []).filter((m) => m && (m.url || m.uri));
+  const photos = mediaSlides.filter((m) => m.type !== 'video');
+  const videos = mediaSlides.filter((m) => m.type === 'video');
   const heroSlides = mediaSlides.length
     ? mediaSlides
     : [{ type: 'image', url: event.coverImage || coverFor(event.category) }];
@@ -253,14 +255,29 @@ export default function EventDetailsScreen() {
             ) : null}
 
             {/* Media */}
-            {event.media?.length ? (
+            {mediaSlides.length ? (
               <>
                 <SectionHeader title="Photos & videos" />
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -18 }} contentContainerStyle={{ paddingHorizontal: 18 }}>
-                  {event.media.map((item, i) => (
-                    <MediaItem key={`${item.url}-${i}`} item={item} colors={colors} styles={styles} />
-                  ))}
-                </ScrollView>
+                {photos.length ? (
+                  <>
+                    <Text style={styles.mediaLabel}>Photos</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -18 }} contentContainerStyle={{ paddingHorizontal: 18 }}>
+                      {photos.map((item, i) => (
+                        <MediaItem key={`${item.url}-${i}`} item={item} colors={colors} styles={styles} />
+                      ))}
+                    </ScrollView>
+                  </>
+                ) : null}
+                {videos.length ? (
+                  <>
+                    <Text style={styles.mediaLabel}>Videos</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -18 }} contentContainerStyle={{ paddingHorizontal: 18 }}>
+                      {videos.map((item, i) => (
+                        <MediaItem key={`${item.url}-${i}`} item={item} colors={colors} styles={styles} />
+                      ))}
+                    </ScrollView>
+                  </>
+                ) : null}
               </>
             ) : null}
 
@@ -400,11 +417,11 @@ function MediaItem({ item, colors, styles }) {
     if (isVideo) p.muted = true;
   });
   return (
-    <View style={styles.mediaBox}>
+    <View style={[styles.mediaBox, { backgroundColor: isVideo ? '#000' : '#0f0b24' }]}>
       {isVideo ? (
         <VideoView player={player} style={{ width: '100%', height: '100%' }} nativeControls contentFit="contain" />
       ) : (
-        <Image source={{ uri: item.url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+        <Image source={{ uri: item.url }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
       )}
     </View>
   );
@@ -461,8 +478,17 @@ const createStyles = (colors) =>
       height: 170,
       borderRadius: radius.md,
       overflow: 'hidden',
-      backgroundColor: '#000',
+      backgroundColor: '#0f0b24',
+      padding: 6,
       marginRight: 12,
+    },
+    mediaLabel: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: colors.muted,
+      textTransform: 'uppercase',
+      marginBottom: 8,
+      marginTop: -4,
     },
     body: { fontSize: 14, color: colors.text, lineHeight: 22 },
     personRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },

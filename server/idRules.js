@@ -83,6 +83,22 @@ function editDistance(a, b) {
   return prev[n];
 }
 
+// True when the value shows up as its own number in the text, not as part of a
+// longer number.
+function standalone(text, value) {
+  if (!value) return false;
+  let from = 0;
+  while (from <= text.length - value.length) {
+    const at = text.indexOf(value, from);
+    if (at < 0) return false;
+    const before = text[at - 1] || '';
+    const after = text[at + value.length] || '';
+    if (!/[0-9]/.test(before) && !/[0-9]/.test(after)) return true;
+    from = at + 1;
+  }
+  return false;
+}
+
 function closeEnough(a, b) {
   if (!a || !b) return false;
   if (a === b) return true;
@@ -92,21 +108,17 @@ function closeEnough(a, b) {
 }
 
 // Does the ID number appear in the text read from the document?
+// The printed number must match exactly, digit for digit. Only letter and
+// digit look-alikes from OCR (such as O and 0) may differ. A wrong digit in a
+// typed ID number must fail.
 export function numberOnDocument(idNumber, text) {
   const id = cleanIdNumber('', idNumber);
   const flat = compact(text);
-  if (!id) return false;
-  if (flat.includes(id)) return true;
+  if (!id || !flat) return false;
+  if (standalone(flat, id)) return true;
   const want = conflate(id);
   const got = conflate(text);
-  if (got.includes(want)) return true;
-  // Look at windows of the same size for one OCR mistake.
-  const size = want.length;
-  if (size < 6 || got.length < size) return false;
-  for (let i = 0; i + size <= got.length; i += 1) {
-    if (editDistance(want, got.slice(i, i + size)) <= (size >= 7 ? 1 : 0)) return true;
-  }
-  return false;
+  return standalone(got, want);
 }
 
 // Tokens of the name, such as ["ADA", "OKAFOR"].

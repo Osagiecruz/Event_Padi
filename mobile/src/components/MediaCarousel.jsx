@@ -1,50 +1,88 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Animated, Pressable, Image, Platform } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Animated, Pressable, Image, Platform, Easing } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { radius } from '../theme';
-import { useColors } from '../context/ThemeContext';
-import { SEED_SLIDES, coverFor } from '../lib/catalog';
+import { SEED_SLIDES } from '../lib/catalog';
 
 const srcOf = (slide) => slide?.url || slide?.uri || '';
 
-function SlideMedia({ slide, active }) {
+// Photos stay longer and crossfade slowly. Videos play in their own box and
+// move on when they finish. Both fit inside their box without cropping.
+const IMAGE_WAIT = 7000;
+const VIDEO_WAIT = 15000;
+const IMAGE_FADE = 1100;
+const VIDEO_MOVE = 500;
+
+const mediaStyles = StyleSheet.create({
+  card: { flex: 1, margin: 6, borderRadius: 16, overflow: 'hidden' },
+  imageCard: { backgroundColor: '#0f0b24' },
+  videoCard: { backgroundColor: '#000' },
+  fill: { width: '100%', height: '100%' },
+});
+
+function SlideMedia({ slide, active, loop, onEnded }) {
   const uri = srcOf(slide);
   const isVideo = slide?.type === 'video';
   const player = useVideoPlayer(isVideo ? uri : null, (p) => {
     if (isVideo) {
       p.muted = true;
-      p.loop = true;
+      p.loop = loop;
     }
   });
 
   useEffect(() => {
-    if (!isVideo) return;
+    if (!isVideo) return undefined;
     try {
+      player.loop = loop;
       if (active) player.play();
       else player.pause();
-    } catch (e) {
+    } catch {
       // The player may not be ready yet. The next active change tries again.
     }
-  }, [active, isVideo, player]);
+    return undefined;
+  }, [active, isVideo, loop, player]);
+
+  useEffect(() => {
+    if (!isVideo || !onEnded) return undefined;
+    let sub = null;
+    try {
+      sub = player.addListener('playToEnd', onEnded);
+    } catch {
+      sub = null;
+    }
+    return () => {
+      try {
+        if (sub && sub.remove) sub.remove();
+      } catch {
+        // The listener is already gone.
+      }
+    };
+  }, [isVideo, onEnded, player]);
 
   if (isVideo) {
     return (
-      <VideoView
-        player={player}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-        nativeControls={false}
-        pointerEvents="none"
-      />
+      <View style={[mediaStyles.card, mediaStyles.videoCard]}>
+        <VideoView
+          player={player}
+          style={mediaStyles.fill}
+          contentFit="contain"
+          nativeControls={false}
+          pointerEvents="none"
+        />
+      </View>
     );
   }
-  return <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />;
+  return (
+    <View style={[mediaStyles.card, mediaStyles.imageCard]}>
+      <Image source={{ uri }} style={mediaStyles.fill} resizeMode="contain" />
+    </View>
+  );
 }
 
-// A slideshow of real photos and videos. Slides crossfade every few seconds.
-// Tap the dots or swipe the arrow buttons to move through the slides.
+// A slideshow of real photos and videos. Each photo and each video sits in its
+// own box. Tap the dots or swipe the arrow buttons to move through the slides.
 export default function MediaCarousel({
   slides,
   height = 200,
@@ -52,13 +90,12 @@ export default function MediaCarousel({
   rounded = true,
   showCaptions = true,
   showDots = true,
-  interval = 4800,
+  interval = IMAGE_WAIT,
   autoPlay = true,
   onPressSlide,
   onPressItem,
 }) {
-  const colors = useColors();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const styles = useMemo(() => createStyles(), []);
   const list = useMemo(() => {
     const clean = (slides || []).filter((s) => s && srcOf(s));
     return clean.length ? clean : SEED_SLIDES;
@@ -75,6 +112,8 @@ export default function MediaCarousel({
     };
   }
   const values = animRef.current.values;
+  const current = list[index] || list[0];
+  const currentIsVideo = current?.type === 'video';
 
   useEffect(() => {
     setIndex(0);
@@ -82,35 +121,46 @@ export default function MediaCarousel({
 
   useEffect(() => {
     if (!autoPlay || count < 2) return undefined;
-    const timer = setInterval(() => {
-      setIndex((i) => (i + 1) % count);
-    }, interval);
-    return () => clearInterval(timer);
-  }, [autoPlay, count, interval, key]);
+    // Videos move on when they end. The timer is only a fallback.
+    const wait = currentIsVideo ? VIDEO_WAIT : interval;
+    const timer = setTimeout(() => setIndex((i) => (i + 1) % count), wait);
+    return () => clearTimeout(timer);
+  }, [autoPlay, count, interval, key, index, currentIsVideo]);
 
   useEffect(() => {
     Animated.parallel(
-      values.map((value, i) =>
-        Animated.timing(value, {
+      values.map((value, i) => {
+        const isVideo = list[i]?.type === 'video';
+        return Animated.timing(value, {
           toValue: i === index ? 1 : 0,
-          duration: 750,
+          duration: isVideo ? VIDEO_MOVE : IMAGE_FADE,
+          easing: isVideo ? Easing.out(Easing.quad) : Easing.inOut(Easing.quad),
           useNativeDriver: true,
-        })
-      )
+        });
+      })
     ).start();
-  }, [index, values]);
+  }, [index, values, list]);
 
-  const current = list[index] || list[0];
   const goPrev = () => setIndex((i) => (i - 1 + count) % count);
-  const goNext = () => setIndex((i) => (i + 1) % count);
+  const goNext = useCallback(() => setIndex((i) => (i + 1) % count), [count]);
 
   const content = (
     <View style={[styles.wrap, { height }, rounded && styles.rounded, style]}>
-      {list.map((slide, i) => (
-        <Animated.View key={`${srcOf(slide)}-${i}`} style={[StyleSheet.absoluteFill, { opacity: values[i] || 0 }]}>
-          <SlideMedia slide={slide} active={i === index} />
-        </Animated.View>
-      ))}
+      {list.map((slide, i) => {
+        const isVideo = slide?.type === 'video';
+        const opacity = values[i] || 0;
+        const slideStyle = isVideo
+          ? {
+              opacity,
+              transform: [{ translateY: opacity.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }],
+            }
+          : { opacity };
+        return (
+          <Animated.View key={`${srcOf(slide)}-${i}`} style={[StyleSheet.absoluteFill, slideStyle]}>
+            <SlideMedia slide={slide} active={i === index} loop={count < 2} onEnded={count > 1 ? goNext : undefined} />
+          </Animated.View>
+        );
+      })}
 
       {showCaptions && (current?.title || current?.subtitle) ? (
         <LinearGradient
@@ -176,14 +226,13 @@ export default function MediaCarousel({
   return content;
 }
 
-export { coverFor };
 
-const createStyles = (colors) =>
+const createStyles = () =>
   StyleSheet.create({
     wrap: {
       width: '100%',
       overflow: 'hidden',
-      backgroundColor: colors.soft,
+      backgroundColor: '#0f0b24',
     },
     rounded: { borderRadius: radius.lg },
     captionGradient: {

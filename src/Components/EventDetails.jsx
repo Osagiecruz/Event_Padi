@@ -74,8 +74,11 @@ export default function EventDetails() {
   const color = CATEGORY_COLORS[event.category] || '#7C3AED';
   const attendeesCount = attendees.length;
   const canSeeAttendees = isGoing || isOwner;
-  const heroSlides = (event.media || []).filter((m) => m && (m.url || m.uri)).length
-    ? event.media.filter((m) => m && (m.url || m.uri))
+  const mediaItems = (event.media || []).filter((m) => m && (m.url || m.uri));
+  const photos = mediaItems.filter((m) => m.type !== 'video');
+  const videos = mediaItems.filter((m) => m.type === 'video');
+  const heroSlides = mediaItems.length
+    ? mediaItems
     : [{ type: 'image', url: event.coverImage || coverFor(event.category) }];
 
   const toggleGoing = async () => {
@@ -218,20 +221,43 @@ export default function EventDetails() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left */}
         <div className="lg:col-span-2 space-y-6">
-          {event.media?.length ? (
-            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5">
-              <h2 className="text-lg font-bold text-gray-900 mb-3">Photos & videos</h2>
-              <div className="flex gap-3 overflow-x-auto pb-1">
-                {event.media.map((item, i) => (
-                  <div key={`${item.url}-${i}`} className="flex-shrink-0 w-64 sm:w-72 rounded-xl overflow-hidden border border-gray-100 bg-black aspect-video">
-                    {item.type === 'video' ? (
-                      <video src={item.url} controls playsInline preload="metadata" className="w-full h-full object-contain" />
-                    ) : (
-                      <img src={item.url} alt={`${event.title} media ${i + 1}`} className="w-full h-full object-cover" />
-                    )}
+          {mediaItems.length ? (
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 space-y-4">
+              <h2 className="text-lg font-bold text-gray-900">Photos & videos</h2>
+              {photos.length ? (
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-2">Photos</p>
+                  <div className="flex gap-3 overflow-x-auto pb-1">
+                    {photos.map((item, i) => (
+                      <div key={`${item.url}-${i}`} className="flex-shrink-0 w-64 sm:w-72 rounded-xl overflow-hidden border border-gray-100 bg-[#0f0b24] p-2">
+                        <img
+                          src={item.url}
+                          alt={`${event.title} photo ${i + 1}`}
+                          className="w-full h-full aspect-video object-contain rounded-lg"
+                        />
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                </div>
+              ) : null}
+              {videos.length ? (
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-2">Videos</p>
+                  <div className="flex gap-3 overflow-x-auto pb-1">
+                    {videos.map((item, i) => (
+                      <div key={`${item.url}-${i}`} className="flex-shrink-0 w-64 sm:w-72 rounded-xl overflow-hidden border border-gray-100 bg-black p-2">
+                        <video
+                          src={item.url}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-full aspect-video object-contain rounded-lg"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
           ) : null}
 
