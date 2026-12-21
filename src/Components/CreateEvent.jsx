@@ -114,8 +114,8 @@ export default function CreateEvent() {
         const url = await uploadEventMedia(file);
         setMedia((list) => [...list, { type: isVideo ? 'video' : 'image', url }]);
       }
-    } catch {
-      setError('Upload failed. Add a media link instead, or try a smaller file.');
+    } catch (err) {
+      setError(err?.message || 'Upload failed. Add a media link instead, or try a smaller file.');
     } finally {
       setUploading(false);
     }

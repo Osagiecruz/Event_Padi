@@ -1,8 +1,21 @@
 import crypto from 'node:crypto';
 import { v2 as cloudinary } from 'cloudinary';
 
-export const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'event-padi-6171c';
-export const CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME || 'hbsafm3p';
+// Env values can pick up spaces, a new line or quotes when they are pasted.
+function cleanEnv(value) {
+  return String(value || '').trim().replace(/^['"]|['"]$/g, '').trim();
+}
+
+export const PROJECT_ID = cleanEnv(process.env.FIREBASE_PROJECT_ID) || 'event-padi-6171c';
+export const CLOUD_NAME = cleanEnv(process.env.CLOUDINARY_CLOUD_NAME) || 'hbsafm3p';
+
+export function cloudKey() {
+  return cleanEnv(process.env.CLOUDINARY_API_KEY);
+}
+
+export function cloudSecret() {
+  return cleanEnv(process.env.CLOUDINARY_API_SECRET);
+}
 
 const CERT_URL = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 let certCache = { at: 0, certs: {} };
@@ -14,16 +27,33 @@ export function cors(res) {
 }
 
 export function hasCloudKeys() {
-  return Boolean(process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
+  return Boolean(cloudKey() && cloudSecret());
 }
 
 export function getCloudinary() {
   cloudinary.config({
     cloud_name: CLOUD_NAME,
-    api_key: process.env.CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET,
+    api_key: cloudKey(),
+    api_secret: cloudSecret(),
   });
   return cloudinary;
+}
+
+// Check that the API key and secret belong to the Cloudinary account.
+// Returns false when Cloudinary rejects them, true when they work, and null
+// when the check cannot run (for example, no network).
+export async function checkCloudKeys() {
+  try {
+    const auth = Buffer.from(`${cloudKey()}:${cloudSecret()}`).toString('base64');
+    const response = await fetch(
+      `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/resources/image?max_results=1`,
+      { headers: { Authorization: `Basic ${auth}` } },
+    );
+    if (response.status === 401 || response.status === 403) return false;
+    return response.ok ? true : null;
+  } catch {
+    return null;
+  }
 }
 
 async function getCert(kid) {

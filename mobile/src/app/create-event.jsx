@@ -136,7 +136,7 @@ export default function CreateEventScreen() {
         setMedia((list) => [...list, { type: isVideo ? 'video' : 'image', url }]);
       }
     } catch (e) {
-      setError('Upload failed. Check your network and try a smaller file.');
+      setError(e?.message || 'Upload failed. Check your network and try a smaller file.');
     } finally {
       setUploading(false);
     }

@@ -1,4 +1,4 @@
-import { cors, hasCloudKeys, getCloudinary, verifyRequest, CLOUD_NAME } from '../server/cloud.js';
+import { cors, hasCloudKeys, checkCloudKeys, getCloudinary, verifyRequest, CLOUD_NAME, cloudKey, cloudSecret } from '../server/cloud.js';
 
 // Returns a short-lived signed request so the app can upload one private
 // verification document to Cloudinary as an "authenticated" asset.
@@ -12,6 +12,14 @@ export default async function handler(req, res) {
 
   if (!hasCloudKeys()) {
     return res.status(503).json({ error: 'Private document upload is not set up yet.' });
+  }
+
+  const keysOk = await checkCloudKeys();
+  if (keysOk === false) {
+    console.error('Cloudinary rejected CLOUDINARY_API_KEY / CLOUDINARY_API_SECRET.');
+    return res.status(503).json({
+      error: 'Private document upload is not set up correctly. Paste a link to your document instead.',
+    });
   }
 
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
@@ -40,12 +48,12 @@ export default async function handler(req, res) {
   const cloudinary = getCloudinary();
   const signature = cloudinary.utils.api_sign_request(
     { public_id: publicId, timestamp, type: 'authenticated' },
-    process.env.CLOUDINARY_API_SECRET,
+    cloudSecret(),
   );
 
   return res.status(200).json({
     cloudName: CLOUD_NAME,
-    apiKey: process.env.CLOUDINARY_API_KEY,
+    apiKey: cloudKey(),
     timestamp,
     signature,
     publicId,
