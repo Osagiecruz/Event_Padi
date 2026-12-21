@@ -8,6 +8,7 @@ import {
 } from '../lib/api';
 import { formatDateLong, formatPrice, timeAgo } from '../lib/format';
 import { openPrivateDoc, isPrivateDoc } from '../lib/upload';
+import { coverFor } from '../lib/catalog';
 import { Avatar, Notice, PageLoader } from './ui';
 
 export default function Admin() {
@@ -118,7 +119,7 @@ export default function Admin() {
             return (
               <div key={o.uid} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-4">
                 <div className="flex items-center gap-3 mb-4">
-                  <Avatar name={o.displayName || o.email || 'U'} />
+                  <Avatar name={o.displayName || o.email || 'U'} src={o.photoURL} />
                   <div className="flex-1 min-w-0">
                     <p className="font-bold text-gray-900">{o.displayName || 'EventPadi user'}</p>
                     <p className="text-xs text-gray-500 truncate">{o.email} · {ORGANIZER_STATUS_LABEL[o.organizerStatus] || o.organizerStatus}</p>
@@ -192,7 +193,11 @@ export default function Admin() {
             return (
               <div key={ev.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-4">
                 <div className="flex flex-wrap items-start gap-4">
-                  <div className="w-14 h-14 rounded-2xl bg-purple-50 flex items-center justify-center text-2xl flex-shrink-0">{ev.emoji}</div>
+                  <img
+                    src={ev.coverImage || ev.media?.find((m) => m.type === 'image')?.url || coverFor(ev.category)}
+                    alt={ev.title}
+                    className="w-16 h-14 rounded-2xl object-cover bg-gray-100 flex-shrink-0"
+                  />
                   <div className="flex-1 min-w-0">
                     <h3 className="font-bold text-gray-900">{ev.title}</h3>
                     <p className="text-xs text-gray-500 mt-1">

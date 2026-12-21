@@ -48,6 +48,7 @@ function RootNavigator() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="event/[id]" />
       <Stack.Screen name="chat/[cid]" />
+      <Stack.Screen name="group/[gid]" />
       <Stack.Screen name="create-event" options={{ presentation: 'modal' }} />
       <Stack.Screen name="organizer-verify" />
       <Stack.Screen name="organizer" />

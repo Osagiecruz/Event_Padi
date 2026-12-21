@@ -1,14 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Switch } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Switch, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { Screen, Avatar, Button, Field, Notice, SectionHeader, EmptyState } from '../../components/ui';
 import EventCard from '../../components/EventCard';
 import { useColors, useTheme } from '../../context/ThemeContext';
 import { radius, shadow } from '../../theme';
 import {
-  subscribeEvents, subscribeGroups, toggleListField, EVENT_STATUS_LABEL, ORGANIZER_STATUS_LABEL,
+  subscribeEvents, subscribeGroups, toggleListField, leaveGroup, EVENT_STATUS_LABEL, ORGANIZER_STATUS_LABEL,
 } from '../../lib/api';
+import { uploadEventMedia } from '../../lib/upload';
+import { coverFor } from '../../lib/catalog';
 import { useAuth } from '../../context/AuthContext';
 
 export default function ProfileScreen() {
@@ -22,6 +25,7 @@ export default function ProfileScreen() {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ displayName: '', city: '', bio: '' });
   const [busy, setBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -74,6 +78,52 @@ export default function ProfileScreen() {
     }
   };
 
+  const pickPhoto = async () => {
+    if (!user || photoBusy) return;
+    setNotice('');
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Photo access needed', 'Allow photo access to choose a profile picture.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.7,
+      });
+      if (result.canceled || !result.assets?.length) return;
+      setPhotoBusy(true);
+      const asset = result.assets[0];
+      const url = await uploadEventMedia({
+        uri: asset.uri,
+        name: asset.fileName || 'profile.jpg',
+        type: asset.mimeType || 'image/jpeg',
+      });
+      await saveProfile({ photoURL: url });
+      setNotice('Profile photo updated.');
+    } catch (e) {
+      Alert.alert(
+        'Photo upload failed',
+        e?.message || 'Check your connection and try again.'
+      );
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleLeaveGroup = (group) => {
+    Alert.alert('Leave group', `Leave ${group.name}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Leave',
+        style: 'destructive',
+        onPress: () => leaveGroup(group.id, user.uid).catch(() => {}),
+      },
+    ]);
+  };
+
   const handleSignOut = () => {
     Alert.alert('Sign out', 'Do you want to sign out of EventPadi?', [
       { text: 'Cancel', style: 'cancel' },
@@ -97,7 +147,12 @@ export default function ProfileScreen() {
   return (
     <Screen>
       <View style={styles.header}>
-        <Avatar name={displayName || 'U'} size={68} />
+        <TouchableOpacity activeOpacity={0.85} onPress={pickPhoto}>
+          <Avatar name={displayName || 'U'} uri={profile?.photoURL} size={68} />
+          <View style={styles.cameraBadge}>
+            <Ionicons name="camera" size={13} color="#fff" />
+          </View>
+        </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 14 }}>
           <Text style={styles.name}>{displayName || 'EventPadi user'}</Text>
           <Text style={styles.email}>{user?.email}</Text>
@@ -108,6 +163,15 @@ export default function ProfileScreen() {
           ) : null}
         </View>
       </View>
+
+      <Button
+        title={profile?.photoURL ? 'Change profile photo' : 'Add a profile photo'}
+        variant="outline"
+        icon="camera-outline"
+        loading={photoBusy}
+        onPress={pickPhoto}
+        style={{ marginBottom: 10 }}
+      />
 
       {profile?.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
 
@@ -240,7 +304,11 @@ export default function ProfileScreen() {
               activeOpacity={0.85}
               onPress={() => router.push(`/event/${event.id}`)}
             >
-              <Text style={{ fontSize: 22 }}>{event.emoji}</Text>
+              <Image
+                source={{ uri: event.coverImage || coverFor(event.category) }}
+                style={styles.thumb}
+                resizeMode="cover"
+              />
               <View style={{ flex: 1, marginLeft: 10 }}>
                 <Text style={{ fontWeight: '700', color: colors.text }} numberOfLines={1}>{event.title}</Text>
                 <Text style={{ fontSize: 12, color: colors.muted }}>{EVENT_STATUS_LABEL[event.status] || event.status}</Text>
@@ -256,19 +324,28 @@ export default function ProfileScreen() {
         <Text style={styles.mutedText}>You have not joined any groups yet.</Text>
       ) : (
         myGroups.map((group) => (
-          <View key={group.id} style={styles.groupRow}>
-            <Text style={{ fontSize: 22 }}>{group.emoji}</Text>
+          <TouchableOpacity
+            key={group.id}
+            style={styles.groupRow}
+            activeOpacity={0.85}
+            onPress={() => router.push(`/group/${group.id}`)}
+          >
+            <Image
+              source={{ uri: group.coverImage || coverFor(group.category) }}
+              style={styles.thumb}
+              resizeMode="cover"
+            />
             <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={{ fontWeight: '700', color: colors.text }}>{group.name}</Text>
               <Text style={{ fontSize: 12, color: colors.muted }}>{group.subtitle}</Text>
             </View>
             <TouchableOpacity
               style={styles.leaveBtn}
-              onPress={() => toggleListField(user.uid, 'joinedGroupIds', group.id, false)}
+              onPress={() => handleLeaveGroup(group)}
             >
               <Text style={{ color: colors.danger, fontWeight: '600', fontSize: 12 }}>Leave</Text>
             </TouchableOpacity>
-          </View>
+          </TouchableOpacity>
         ))
       )}
 
@@ -296,6 +373,20 @@ function Stat({ styles, label, value }) {
 const createStyles = (colors) =>
   StyleSheet.create({
     header: { flexDirection: 'row', alignItems: 'center', marginTop: 10, marginBottom: 12 },
+    cameraBadge: {
+      position: 'absolute',
+      right: -2,
+      bottom: -2,
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 2,
+      borderColor: colors.bg,
+    },
+    thumb: { width: 40, height: 40, borderRadius: 10, backgroundColor: colors.soft },
     name: { fontSize: 22, fontWeight: '800', color: colors.text },
     email: { fontSize: 13, color: colors.muted, marginTop: 2 },
     city: { fontSize: 12, color: colors.muted, marginTop: 4 },

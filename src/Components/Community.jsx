@@ -1,22 +1,28 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Plus, Search, Users, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { subscribeGroups, createGroup, toggleListField } from '../lib/api';
-import { CATEGORIES } from '../lib/catalog';
-import { CATEGORY_COLORS } from '../theme';
+import {
+  subscribeGroups,
+  subscribeGroupMemberCounts,
+  createGroup,
+  joinGroup,
+  leaveGroup,
+} from '../lib/api';
+import { CATEGORIES, coverFor } from '../lib/catalog';
 import { Chip, EmptyState, Field, Modal, Notice, PageLoader } from './ui';
 
-const EMOJIS = ['👥', '🎉', '🚀', '🎨', '🎧', '⚽', '📚', '🍲', '💡', '🥾'];
 const GROUP_CATEGORIES = CATEGORIES.filter((c) => c.name !== 'All');
 
 export default function Community() {
+  const navigate = useNavigate();
   const { user, profile, displayName } = useAuth();
   const [groups, setGroups] = useState([]);
+  const [counts, setCounts] = useState({});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', subtitle: '', description: '', category: 'Community', emoji: '👥' });
+  const [form, setForm] = useState({ name: '', subtitle: '', description: '', category: 'Community' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -25,6 +31,8 @@ export default function Community() {
     setGroups(list);
     setLoading(false);
   }), []);
+
+  useEffect(() => subscribeGroupMemberCounts(setCounts), []);
 
   const joined = profile?.joinedGroupIds || [];
 
@@ -36,14 +44,25 @@ export default function Community() {
     );
   }, [groups, search]);
 
+  const memberProfile = () => ({
+    displayName: displayName || 'EventPadi user',
+    photoURL: profile?.photoURL || '',
+  });
+
   const toggleJoin = async (group) => {
+    if (!user) return;
     const isJoined = joined.includes(group.id);
     setNotice('');
     try {
-      await toggleListField(user.uid, 'joinedGroupIds', group.id, !isJoined);
-      setNotice(isJoined ? `You left ${group.name}.` : `You joined ${group.name}.`);
+      if (isJoined) {
+        await leaveGroup(group.id, user.uid);
+        setNotice(`You left ${group.name}.`);
+      } else {
+        await joinGroup(group.id, user.uid, memberProfile());
+        setNotice(`You joined ${group.name}.`);
+      }
     } catch {
-      setNotice('Could not update the group. Please try again.');
+      setNotice('Could not update the group. Please try again. If this is a new group, publish the latest Firestore rules.');
     }
   };
 
@@ -59,11 +78,12 @@ export default function Community() {
         name: form.name.trim(),
         subtitle: form.subtitle.trim() || 'New community group',
         description: form.description.trim(),
+        coverImage: coverFor(form.category),
       });
-      await toggleListField(user.uid, 'joinedGroupIds', id, true);
+      await joinGroup(id, user.uid, memberProfile());
       setCreateOpen(false);
-      setForm({ name: '', subtitle: '', description: '', category: 'Community', emoji: '👥' });
-      setNotice('Group created. You are now a member.');
+      setForm({ name: '', subtitle: '', description: '', category: 'Community' });
+      navigate(`/community/${id}`);
     } catch {
       setError('Could not create the group. Please try again.');
     } finally {
@@ -107,7 +127,7 @@ export default function Community() {
         <PageLoader label="Loading groups..." />
       ) : filtered.length === 0 ? (
         <EmptyState
-          icon="👥"
+          icon={Users}
           title="No groups found"
           message="Try another search or create a group for your people."
           action={
@@ -120,80 +140,56 @@ export default function Community() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filtered.map((group) => {
             const isJoined = joined.includes(group.id);
-            const color = CATEGORY_COLORS[group.category] || '#7C3AED';
+            const count = counts[group.id] || 0;
             return (
-              <div key={group.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl" style={{ backgroundColor: color + '18' }}>
-                      {group.emoji}
-                    </span>
-                    <div>
-                      <h3 className="font-bold text-gray-900 leading-snug">{group.name}</h3>
-                      <p className="text-xs text-gray-500 mt-0.5">{group.subtitle}</p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => toggleJoin(group)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors flex-shrink-0 ${
-                      isJoined ? 'bg-purple-50 text-purple-700' : 'bg-purple-600 text-white hover:bg-purple-700'
-                    }`}
-                  >
-                    {isJoined ? 'Joined' : 'Join'}
-                  </button>
-                </div>
-
-                <p className="text-sm text-gray-600 leading-relaxed mt-4 line-clamp-2 flex-1">{group.description}</p>
-
-                <div className="flex items-center justify-between mt-4 pt-3 border-t border-gray-50">
-                  <span className="flex items-center gap-1.5 text-xs text-gray-500">
-                    <Users className="w-3.5 h-3.5" />
-                    {(group.memberCount + (isJoined && group.source !== 'custom' ? 1 : 0)).toLocaleString()} members
+              <div key={group.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col">
+                <Link to={`/community/${group.id}`} className="block relative h-36 bg-gray-100">
+                  <img
+                    src={group.coverImage || coverFor(group.category)}
+                    alt={group.name}
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                  />
+                  <span className="absolute inset-0 bg-[#0c0a1e]/20" />
+                  <span className="absolute bottom-3 left-3 bg-black/55 text-white text-[11px] font-bold px-2.5 py-1 rounded-full">
+                    {group.category}
                   </span>
-                  <button
-                    onClick={() => setSelected(group)}
-                    className="text-sm font-semibold text-purple-600 hover:text-purple-700"
-                  >
-                    View group
-                  </button>
+                </Link>
+                <div className="p-5 flex flex-col flex-1">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <Link to={`/community/${group.id}`} className="font-bold text-gray-900 leading-snug hover:text-purple-700">
+                        {group.name}
+                      </Link>
+                      <p className="text-xs text-gray-500 mt-0.5">{group.subtitle}</p>
+                      <p className="flex items-center gap-1.5 text-xs text-gray-500 mt-1.5 font-semibold">
+                        <Users className="w-3.5 h-3.5" />
+                        {count} {count === 1 ? 'member' : 'members'}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => toggleJoin(group)}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors flex-shrink-0 ${
+                        isJoined ? 'bg-purple-50 text-purple-700' : 'bg-purple-600 text-white hover:bg-purple-700'
+                      }`}
+                    >
+                      {isJoined ? 'Joined' : 'Join'}
+                    </button>
+                  </div>
+
+                  <p className="text-sm text-gray-600 leading-relaxed mt-4 line-clamp-2 flex-1">{group.description}</p>
+
+                  <div className="mt-4 pt-3 border-t border-gray-50">
+                    <Link to={`/community/${group.id}`} className="text-sm font-semibold text-purple-600 hover:text-purple-700">
+                      Open group & chat →
+                    </Link>
+                  </div>
                 </div>
               </div>
             );
           })}
         </div>
       )}
-
-      {/* Group detail modal */}
-      <Modal open={!!selected} title={selected?.name || 'Group'} onClose={() => setSelected(null)}>
-        {selected ? (
-          <div>
-            <div className="flex items-center gap-3 mb-4">
-              <span className="w-14 h-14 rounded-2xl bg-purple-50 flex items-center justify-center text-3xl">{selected.emoji}</span>
-              <div>
-                <p className="font-bold text-gray-900">{selected.name}</p>
-                <p className="text-sm text-gray-500">{selected.subtitle}</p>
-              </div>
-            </div>
-            <p className="text-gray-700 text-sm leading-relaxed">{selected.description}</p>
-            <h4 className="font-semibold text-gray-900 text-sm mt-5 mb-2">Group rules</h4>
-            <ul className="space-y-1 text-sm text-gray-600">
-              {(selected.rules || []).map((rule) => (
-                <li key={rule}>• {rule}</li>
-              ))}
-            </ul>
-            <button
-              onClick={() => toggleJoin(selected)}
-              className={`mt-6 w-full py-2.5 rounded-xl font-semibold text-sm ${
-                joined.includes(selected.id)
-                  ? 'border border-purple-600 text-purple-700 bg-white'
-                  : 'bg-purple-600 text-white'
-              }`}
-            >
-              {joined.includes(selected.id) ? 'Leave group' : 'Join group'}
-            </button>
-          </div>
-        ) : null}
-      </Modal>
 
       {/* Create group modal */}
       <Modal open={createOpen} title="Create a group" onClose={() => setCreateOpen(false)}>
@@ -231,22 +227,9 @@ export default function Community() {
               ))}
             </div>
           </div>
-          <div>
-            <p className="text-sm font-medium text-gray-700 mb-2">Group icon</p>
-            <div className="flex flex-wrap gap-2">
-              {EMOJIS.map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  onClick={() => setForm((p) => ({ ...p, emoji }))}
-                  className={`w-11 h-11 rounded-xl border text-xl ${
-                    form.emoji === emoji ? 'border-purple-600 bg-purple-50' : 'border-gray-200 bg-white hover:border-purple-300'
-                  }`}
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
+          <div className="flex items-center gap-3">
+            <img src={coverFor(form.category)} alt="Group cover preview" className="w-20 h-14 rounded-xl object-cover bg-gray-100" />
+            <p className="text-xs text-gray-500 leading-relaxed">This photo will be the cover for your group.</p>
           </div>
           <button
             type="submit"

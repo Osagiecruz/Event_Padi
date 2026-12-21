@@ -12,6 +12,8 @@ import {
 import { formatDateLong, formatPrice, timeAgo } from '../lib/format';
 import { CATEGORY_COLORS } from '../theme';
 import EventCard from './EventCard';
+import MediaCarousel from './MediaCarousel';
+import { coverFor } from '../lib/catalog';
 import { Avatar, Button, EmptyState, Notice, PageLoader } from './ui';
 
 export default function EventDetails() {
@@ -51,7 +53,7 @@ export default function EventDetails() {
     return (
       <div className="max-w-3xl mx-auto px-4 py-16">
         <EmptyState
-          icon="📅"
+          icon={Calendar}
           title={events.some((e) => e.id === eventId) ? 'This event is not published' : 'Event not found'}
           message="This event may have been removed, or it is still waiting for review."
           action={
@@ -70,8 +72,11 @@ export default function EventDetails() {
   const isPending = event.status === 'pending';
   const isRejected = event.status === 'rejected';
   const color = CATEGORY_COLORS[event.category] || '#7C3AED';
-  const attendeesCount = (event.source === 'custom' ? attendees.length : event.attendees + attendees.length);
+  const attendeesCount = attendees.length;
   const canSeeAttendees = isGoing || isOwner;
+  const heroSlides = (event.media || []).filter((m) => m && (m.url || m.uri)).length
+    ? event.media.filter((m) => m && (m.url || m.uri))
+    : [{ type: 'image', url: event.coverImage || coverFor(event.category) }];
 
   const toggleGoing = async () => {
     setNotice({ type: 'error', message: '' });
@@ -84,7 +89,7 @@ export default function EventDetails() {
         await cancelRegistration(event, user.uid);
         setNotice({ type: 'success', message: 'Reservation cancelled.' });
       } else {
-        await registerForEvent(event, user, displayName || user.email);
+        await registerForEvent(event, user, displayName || user.email, profile?.photoURL || '');
         setNotice({
           type: 'success',
           message: "You're going! Meet other attendees in the Attendees section below.",
@@ -133,7 +138,12 @@ export default function EventDetails() {
     if (!question.trim()) return;
     setPosting(true);
     try {
-      await postDiscussion(event.id, { uid: user.uid, displayName: displayName || user.email }, question.trim());
+      await postDiscussion(
+        event.id,
+        { uid: user.uid, displayName: displayName || user.email, photoURL: profile?.photoURL || '' },
+        question.trim(),
+        profile?.photoURL || ''
+      );
       setQuestion('');
     } catch {
       setNotice({ type: 'error', message: 'Could not post your question. Please try again.' });
@@ -169,11 +179,25 @@ export default function EventDetails() {
       ) : null}
 
       {/* Hero */}
-      <div className="rounded-3xl p-6 sm:p-10 text-white mb-6" style={{ background: `linear-gradient(135deg, ${color}, #7C3AED)` }}>
-        <div className="flex flex-col sm:flex-row sm:items-center gap-6">
-          <div className="w-24 h-24 rounded-3xl bg-white/20 flex items-center justify-center text-5xl flex-shrink-0">
-            {event.emoji}
-          </div>
+      <div className="relative mb-6">
+        <MediaCarousel slides={heroSlides} height={320} showCaptions={false} showDots={heroSlides.length > 1} />
+        <div className="flex sm:flex-col gap-2 absolute top-3 left-3">
+          <button
+            onClick={toggleFavorite}
+            className="inline-flex items-center justify-center gap-2 bg-white/90 hover:bg-white px-3.5 py-2 rounded-xl text-xs font-semibold text-gray-900 shadow-sm"
+          >
+            <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current text-pink-500' : ''}`} />
+            {isFavorite ? 'Saved' : 'Save'}
+          </button>
+          <button
+            onClick={shareEvent}
+            className="inline-flex items-center justify-center gap-2 bg-white/90 hover:bg-white px-3.5 py-2 rounded-xl text-xs font-semibold text-gray-900 shadow-sm"
+          >
+            <Share2 className="w-4 h-4" /> Share
+          </button>
+        </div>
+        <div className="rounded-3xl p-6 sm:p-8 text-white mt-4" style={{ background: `linear-gradient(135deg, ${color}, #7C3AED)` }}>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-6">
           <div className="flex-1">
             <span className="inline-block bg-white/20 px-3 py-1 rounded-full text-xs font-bold">{event.category}</span>
             <h1 className="text-3xl sm:text-4xl font-extrabold mt-3 leading-tight">{event.title}</h1>
@@ -185,20 +209,6 @@ export default function EventDetails() {
               </span>
             </div>
           </div>
-          <div className="flex sm:flex-col gap-2">
-            <button
-              onClick={toggleFavorite}
-              className="flex-1 inline-flex items-center justify-center gap-2 bg-white/15 hover:bg-white/25 px-4 py-2.5 rounded-xl text-sm font-semibold"
-            >
-              <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current text-pink-300' : ''}`} />
-              {isFavorite ? 'Saved' : 'Save'}
-            </button>
-            <button
-              onClick={shareEvent}
-              className="flex-1 inline-flex items-center justify-center gap-2 bg-white/15 hover:bg-white/25 px-4 py-2.5 rounded-xl text-sm font-semibold"
-            >
-              <Share2 className="w-4 h-4" /> Share
-            </button>
           </div>
         </div>
       </div>
@@ -298,7 +308,7 @@ export default function EventDetails() {
               <div className="divide-y divide-gray-100">
                 {attendees.map((a) => (
                   <div key={a.id} className="flex items-center gap-3 py-3">
-                    <Avatar name={a.userName || 'U'} size="sm" />
+                    <Avatar name={a.userName || 'U'} src={a.userPhoto} size="sm" />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-gray-900 truncate">{a.userName || 'EventPadi user'}</p>
                       <p className="text-xs text-gray-500">Going{a.createdAt ? ` · ${timeAgo(a.createdAt)}` : ''}</p>
@@ -345,7 +355,7 @@ export default function EventDetails() {
               ) : (
                 discussions.map((d) => (
                   <div key={d.id} className="flex gap-3">
-                    <Avatar name={d.authorName} size="sm" />
+                    <Avatar name={d.authorName} src={d.authorPhoto} size="sm" />
                     <div className="flex-1">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-sm text-gray-900">{d.authorName}</span>

@@ -10,6 +10,7 @@ import {
   isVerifiedOrganizer, EVENT_STATUS_LABEL,
 } from '../lib/api';
 import { formatDateLong, formatPrice, timeAgo } from '../lib/format';
+import { coverFor } from '../lib/catalog';
 import { useAuth } from '../context/AuthContext';
 
 const STATUS_TONE = { published: 'success', pending: 'warning', rejected: 'danger' };
@@ -145,13 +146,11 @@ export default function OrganizerDashboardScreen() {
           return (
             <TouchableOpacity key={event.id} style={styles.card} activeOpacity={0.9} onPress={() => router.push(`/event/${event.id}`)}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                {event.media?.[0]?.type === 'image' ? (
-                  <Image source={{ uri: event.media[0].url }} style={styles.thumb} resizeMode="cover" />
-                ) : (
-                  <View style={[styles.thumb, { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.soft }]}>
-                    <Text style={{ fontSize: 26 }}>{event.emoji}</Text>
-                  </View>
-                )}
+                <Image
+                  source={{ uri: event.coverImage || coverFor(event.category) }}
+                  style={styles.thumb}
+                  resizeMode="cover"
+                />
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <Text style={styles.cardTitle} numberOfLines={1}>{event.title}</Text>
                   <Text style={styles.cardMeta} numberOfLines={1}>{formatDateLong(event.dateISO)} · {formatPrice(event.price)}</Text>
@@ -175,7 +174,7 @@ export default function OrganizerDashboardScreen() {
                   <Text style={styles.attendeesTitle}>Latest attendees</Text>
                   {s.recent.map((r) => (
                     <View key={r.id} style={styles.attendeeRow}>
-                      <Avatar name={r.userName || 'U'} size={30} />
+                      <Avatar name={r.userName || 'U'} uri={r.userPhoto} size={30} />
                       <View style={{ flex: 1, marginLeft: 8 }}>
                         <Text style={styles.attendeeName} numberOfLines={1}>{r.userName || 'EventPadi user'}</Text>
                         <Text style={styles.attendeeMeta} numberOfLines={1}>{r.userEmail || ''}</Text>

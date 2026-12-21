@@ -4,7 +4,8 @@
 // short-lived link to open them. See api/ and server/ for the server side.
 
 const CLOUD_NAME = process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME || 'hbsafm3p';
-const UPLOAD_PRESET = process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET || 'eventpadi_media';
+const DEFAULT_PRESET = 'eventpadi_media';
+const UPLOAD_PRESET = process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET || DEFAULT_PRESET;
 const API_BASE = (process.env.EXPO_PUBLIC_API_BASE_URL || '').replace(/\/+$/, '');
 
 export function safeName(name) {
@@ -19,20 +20,28 @@ function filePart(uri, name, type) {
   return { uri, name: safeName(name), type: type || 'application/octet-stream' };
 }
 
-// Upload a public event photo or video. Returns a normal HTTPS link.
-// file is { uri, name, type } from the image picker.
-export async function uploadEventMedia(file) {
+async function postPublicUpload(file, preset) {
   const form = new FormData();
   form.append('file', filePart(file.uri, file.name, file.type));
-  form.append('upload_preset', UPLOAD_PRESET);
-
+  form.append('upload_preset', preset);
   const response = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/auto/upload`, {
     method: 'POST',
     body: form,
   });
   const data = await response.json().catch(() => ({}));
+  return { response, data };
+}
+
+// Upload a public event photo or video. Returns a normal HTTPS link.
+// file is { uri, name, type } from the image picker.
+export async function uploadEventMedia(file) {
+  let { response, data } = await postPublicUpload(file, UPLOAD_PRESET);
+  // If a custom preset is missing or signed, retry with the app's public preset.
+  if ((!response.ok || !data.secure_url) && UPLOAD_PRESET !== DEFAULT_PRESET) {
+    ({ response, data } = await postPublicUpload(file, DEFAULT_PRESET));
+  }
   if (!response.ok || !data.secure_url) {
-    throw new Error(data?.error?.message || 'Upload failed. Try a smaller file.');
+    throw new Error(data?.error?.message || `Upload failed (${response.status}). Try a smaller file.`);
   }
   return data.secure_url;
 }

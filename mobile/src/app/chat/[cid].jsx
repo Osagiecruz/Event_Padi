@@ -93,7 +93,7 @@ export default function ChatScreen() {
   if (!loaded) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
-        <Header styles={styles} colors={colors} otherName={otherName} onBack={() => router.back()} />
+        <Header styles={styles} colors={colors} otherName={otherName} otherPhoto={other?.photoURL} onBack={() => router.back()} />
         <Loading label="Opening chat..." />
       </SafeAreaView>
     );
@@ -111,7 +111,7 @@ export default function ChatScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Header styles={styles} colors={colors} otherName={otherName} subtitle={convo.eventTitle || 'Direct message'} onBack={() => router.back()} />
+        <Header styles={styles} colors={colors} otherName={otherName} otherPhoto={other?.photoURL} subtitle={convo.eventTitle || 'Direct message'} onBack={() => router.back()} />
 
         {convo.eventTitle ? (
           <View style={styles.eventBar}>
@@ -224,13 +224,13 @@ export default function ChatScreen() {
   );
 }
 
-function Header({ otherName, onBack, styles, colors, subtitle = 'Direct message' }) {
+function Header({ otherName, otherPhoto, onBack, styles, colors, subtitle = 'Direct message' }) {
   return (
     <View style={styles.header}>
       <Pressable onPress={onBack} hitSlop={10} style={{ padding: 4 }}>
         <Ionicons name="arrow-back" size={22} color={colors.text} />
       </Pressable>
-      <Avatar name={otherName} size={38} />
+      <Avatar name={otherName} uri={otherPhoto} size={38} />
       <View style={{ marginLeft: 10, flex: 1 }}>
         <Text style={styles.headerName} numberOfLines={1}>{otherName}</Text>
         <Text style={styles.headerSub} numberOfLines={1}>{subtitle}</Text>

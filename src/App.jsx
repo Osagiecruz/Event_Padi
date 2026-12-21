@@ -9,6 +9,8 @@ import EventDiscovery from './Components/EventDiscovery';
 import EventDetails from './Components/EventDetails';
 import ContactChat from './Components/ContactChat';
 import Community from './Components/Community';
+import GroupDetail from './Components/GroupDetail';
+import { Compass } from 'lucide-react';
 import Profile from './Components/Profile';
 import CreateEvent from './Components/CreateEvent';
 import OrganizerVerify from './Components/OrganizerVerify';
@@ -20,7 +22,9 @@ import Login from './Components/Login';
 function NotFound() {
   return (
     <div className="max-w-lg mx-auto px-4 py-24 text-center">
-      <div className="text-5xl mb-4">🧭</div>
+      <div className="w-14 h-14 rounded-2xl bg-purple-50 flex items-center justify-center mx-auto mb-4">
+        <Compass className="w-7 h-7 text-purple-600" />
+      </div>
       <h1 className="text-3xl font-extrabold text-gray-900">Page not found</h1>
       <p className="text-gray-500 mt-2">The page you are looking for does not exist.</p>
       <Link
@@ -69,6 +73,14 @@ const App = () => (
               element={
                 <ProtectedRoute>
                   <Community />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/community/:gid"
+              element={
+                <ProtectedRoute>
+                  <GroupDetail />
                 </ProtectedRoute>
               }
             />

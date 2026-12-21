@@ -143,7 +143,7 @@ export default function EventDiscovery() {
         <PageLoader label="Loading events..." />
       ) : filtered.length === 0 ? (
         <EmptyState
-          icon="🔍"
+          icon={Search}
           title="No events match your filters"
           message="Try another category or city, or clear the filters."
           action={

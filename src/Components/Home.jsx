@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Search, Users, Heart, ArrowRight, CalendarDays, MapPin } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { subscribeEvents, toggleListField } from '../lib/api';
+import { subscribeEvents, toggleListField, eventLocation } from '../lib/api';
+import { coverFor } from '../lib/catalog';
 import EventCard from './EventCard';
+import MediaCarousel from './MediaCarousel';
 import { PageLoader } from './ui';
 
 const STEPS = [
@@ -38,6 +40,21 @@ export default function Home() {
   const favorites = profile?.favoriteEventIds || [];
   const featured = events.slice(0, 3);
   const cities = new Set(events.map((e) => e.city).filter(Boolean));
+  const heroSlides = events
+    .filter((e) => e.coverImage || (e.media && e.media.length))
+    .slice(0, 4)
+    .map((e) => {
+      const media = (e.media || []).filter((m) => m && (m.url || m.uri));
+      const first = media[0] || { type: 'image', url: e.coverImage || coverFor(e.category) };
+      return {
+        ...first,
+        id: e.id,
+        eventId: e.id,
+        badge: e.category,
+        title: e.title,
+        subtitle: eventLocation(e),
+      };
+    });
 
   const requireAuth = (path) => {
     if (user) navigate(path);
@@ -89,7 +106,7 @@ export default function Home() {
 
           <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-2 mt-10 text-sm text-gray-500">
             <span className="flex items-center gap-1.5">
-              <CalendarDays className="w-4 h-4 text-purple-500" /> {events.length}+ upcoming events
+              <CalendarDays className="w-4 h-4 text-purple-500" /> {events.length} upcoming events
             </span>
             <span className="flex items-center gap-1.5">
               <MapPin className="w-4 h-4 text-purple-500" /> {cities.size} cities and online
@@ -97,6 +114,14 @@ export default function Home() {
             <span className="flex items-center gap-1.5">
               <Users className="w-4 h-4 text-purple-500" /> Groups and real-time chats
             </span>
+          </div>
+
+          <div className="max-w-4xl mx-auto mt-12 text-left">
+            <MediaCarousel
+              slides={heroSlides}
+              height={320}
+              onPressSlide={(slide) => slide?.eventId && requireAuth(`/event-details/${slide.eventId}`)}
+            />
           </div>
         </div>
       </section>

@@ -5,7 +5,7 @@ import { signInWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/aut
 import { auth } from '../lib/firebase';
 import { authErrorMessage } from '../lib/api';
 import { Screen, Field, Button, Notice, Brand } from '../components/ui';
-import { useColors  } from '../theme';
+import { useColors } from '../context/ThemeContext';
 
 export default function LoginPage() {
   const colors = useColors();

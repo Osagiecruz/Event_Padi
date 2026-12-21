@@ -1,19 +1,21 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Pressable, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Avatar, SectionHeader, Loading, EmptyState } from '../../components/ui';
 import EventCard from '../../components/EventCard';
-import { useColors, radius, shadow, CATEGORY_COLORS  } from '../../theme';
-import { subscribeEvents, subscribeGroups, toggleListField } from '../../lib/api';
-import { CATEGORIES } from '../../lib/catalog';
+import MediaCarousel from '../../components/MediaCarousel';
+import { radius, shadow, CATEGORY_COLORS } from '../../theme';
+import { useColors } from '../../context/ThemeContext';
+import { subscribeEvents, subscribeGroups, toggleListField, eventLocation } from '../../lib/api';
+import { CATEGORIES, coverFor } from '../../lib/catalog';
 import { useAuth } from '../../context/AuthContext';
 
 export default function HomeScreen() {
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
-  const { user, profile, displayName, saveProfile } = useAuth();
+  const { user, profile, displayName } = useAuth();
   const [events, setEvents] = useState([]);
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -33,8 +35,24 @@ export default function HomeScreen() {
   const favorites = profile?.favoriteEventIds || [];
   const joinedGroups = profile?.joinedGroupIds || [];
   const firstName = (displayName || 'there').split(' ')[0];
-  const upcoming = events.slice(0, 5);
+  const upcoming = events.slice(0, 6);
   const myGroups = groups.filter((g) => joinedGroups.includes(g.id));
+
+  const heroSlides = useMemo(() => {
+    const picked = events.filter((e) => e.coverImage || (e.media && e.media.length)).slice(0, 4);
+    return picked.map((e) => {
+      const media = (e.media || []).filter((m) => m && (m.url || m.uri));
+      const first = media[0] || { type: 'image', url: e.coverImage || coverFor(e.category) };
+      return {
+        ...first,
+        id: e.id,
+        eventId: e.id,
+        badge: e.category,
+        title: e.title,
+        subtitle: eventLocation(e),
+      };
+    });
+  }, [events]);
 
   const toggleFavorite = async (event) => {
     if (!user) return;
@@ -52,11 +70,11 @@ export default function HomeScreen() {
     <Screen style={{ paddingBottom: 12 }}>
       <View style={styles.topRow}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.hello}>Hello, {firstName} 👋</Text>
+          <Text style={styles.hello}>Hello, {firstName}</Text>
           <Text style={styles.subhello}>What do you want to experience today?</Text>
         </View>
         <TouchableOpacity onPress={() => router.push('/profile')} hitSlop={8}>
-          <Avatar name={displayName || 'U'} size={42} />
+          <Avatar name={displayName || 'U'} uri={profile?.photoURL} size={42} />
         </TouchableOpacity>
       </View>
 
@@ -65,6 +83,16 @@ export default function HomeScreen() {
         <Text style={{ color: colors.muted, marginLeft: 8, flex: 1 }}>Search events, cities, topics...</Text>
         <Ionicons name="options-outline" size={18} color={colors.primary} />
       </Pressable>
+
+      {heroSlides.length > 0 ? (
+        <View style={{ marginTop: 16 }}>
+          <MediaCarousel
+            slides={heroSlides}
+            height={196}
+            onPressSlide={(slide) => slide?.eventId && router.push(`/event/${slide.eventId}`)}
+          />
+        </View>
+      ) : null}
 
       <ScrollView
         horizontal
@@ -80,8 +108,9 @@ export default function HomeScreen() {
               onPress={() => router.push({ pathname: '/discover', params: { category: cat.name } })}
               style={styles.cat}
             >
-              <View style={[styles.catIcon, { backgroundColor: color + '18' }]}>
-                <Ionicons name={cat.icon} size={20} color={color} />
+              <View style={[styles.catIcon, { borderColor: color }]}>
+                <Image source={{ uri: coverFor(cat.name) }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                <View style={styles.catShade} />
               </View>
               <Text style={styles.catText}>{cat.name}</Text>
             </TouchableOpacity>
@@ -115,14 +144,16 @@ export default function HomeScreen() {
               key={group.id}
               style={styles.groupRow}
               activeOpacity={0.85}
-              onPress={() => router.push('/community')}
+              onPress={() => router.push(`/group/${group.id}`)}
             >
-              <View style={styles.groupEmoji}>
-                <Text style={{ fontSize: 22 }}>{group.emoji}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
+              <Image
+                source={{ uri: group.coverImage || coverFor(group.category) }}
+                style={styles.groupCover}
+                resizeMode="cover"
+              />
+              <View style={{ flex: 1, marginLeft: 12 }}>
                 <Text style={styles.groupName}>{group.name}</Text>
-                <Text style={styles.groupSub} numberOfLines={1}>{group.subtitle}</Text>
+                <Text style={styles.groupSub} numberOfLines={1}>{group.subtitle || group.description}</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
             </TouchableOpacity>
@@ -130,7 +161,8 @@ export default function HomeScreen() {
         </>
       ) : (
         <View style={[styles.promo, { marginTop: 20 }]}>
-          <View style={{ flex: 1 }}>
+          <Image source={{ uri: coverFor('Community') }} style={styles.promoImg} resizeMode="cover" />
+          <View style={styles.promoBody}>
             <Text style={styles.promoTitle}>Find your people</Text>
             <Text style={styles.promoText}>
               Join a community group and plan your next event with others.
@@ -140,7 +172,6 @@ export default function HomeScreen() {
               <Ionicons name="arrow-forward" size={16} color="#fff" style={{ marginLeft: 6 }} />
             </TouchableOpacity>
           </View>
-          <Text style={{ fontSize: 46 }}>🤝</Text>
         </View>
       )}
 
@@ -172,40 +203,41 @@ const createStyles = (colors) =>
     borderColor: colors.border,
     ...shadow,
   },
-  cat: { alignItems: 'center', marginRight: 16, width: 64 },
-  catIcon: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
+  cat: { alignItems: 'center', marginRight: 14, width: 66 },
+  catIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    overflow: 'hidden',
+    marginBottom: 6,
+    borderWidth: 1.5,
+    backgroundColor: colors.soft,
+  },
+  catShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(12,10,30,0.18)' },
   catText: { fontSize: 12, fontWeight: '600', color: colors.text },
   groupRow: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.card,
     borderRadius: radius.md,
-    padding: 12,
+    padding: 10,
     marginBottom: 10,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  groupEmoji: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: colors.soft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
+  groupCover: { width: 46, height: 46, borderRadius: 12, backgroundColor: colors.soft },
   groupName: { fontSize: 14, fontWeight: '700', color: colors.text },
   groupSub: { fontSize: 12, color: colors.muted, marginTop: 2 },
   promo: {
-    flexDirection: 'row',
-    alignItems: 'center',
     backgroundColor: colors.card,
     borderRadius: radius.lg,
-    padding: 18,
+    overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.border,
     ...shadow,
   },
+  promoImg: { width: '100%', height: 110, backgroundColor: colors.soft },
+  promoBody: { padding: 16 },
   promoTitle: { fontSize: 17, fontWeight: '800', color: colors.text },
   promoText: { fontSize: 13, color: colors.muted, marginTop: 4, lineHeight: 19 },
   promoBtn: {

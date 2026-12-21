@@ -13,11 +13,12 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Avatar, Notice, EmptyState, Loading, Field, SectionHeader } from '../../components/ui';
 import EventCard from '../../components/EventCard';
+import MediaCarousel from '../../components/MediaCarousel';
+import { coverFor } from '../../lib/catalog';
 import { radius, shadow, CATEGORY_COLORS } from '../../theme';
 import { useColors } from '../../context/ThemeContext';
 import {
@@ -121,7 +122,7 @@ export default function EventDetailsScreen() {
         await cancelRegistration(event, user.uid);
         setNotice({ type: 'success', message: 'Reservation cancelled.' });
       } else {
-        await registerForEvent(event, user, displayName || user.email);
+        await registerForEvent(event, user, displayName || user.email, profile?.photoURL || '');
         setNotice({ type: 'success', message: "You're going! See who else is going in the Attendees section." });
       }
     } catch (e) {
@@ -161,7 +162,12 @@ export default function EventDetailsScreen() {
     if (!question.trim()) return;
     setPosting(true);
     try {
-      await postDiscussion(event.id, { uid: user.uid, displayName }, question.trim());
+      await postDiscussion(
+        event.id,
+        { uid: user.uid, displayName, photoURL: profile?.photoURL || '' },
+        question.trim(),
+        profile?.photoURL || ''
+      );
       setQuestion('');
     } catch (e) {
       setNotice({ type: 'error', message: 'Could not post your question. Please try again.' });
@@ -170,15 +176,20 @@ export default function EventDetailsScreen() {
     }
   };
 
-  const attendeesCount = event.source === 'custom' ? attendees.length : event.attendees + attendees.length;
+  const attendeesCount = attendees.length;
+  const mediaSlides = (event.media || []).filter((m) => m && (m.url || m.uri));
+  const heroSlides = mediaSlides.length
+    ? mediaSlides
+    : [{ type: 'image', url: event.coverImage || coverFor(event.category) }];
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
           {/* Hero */}
-          <LinearGradient colors={[color + 'E6', colors.primary]} style={styles.hero}>
-            <View style={styles.heroTop}>
+          <View style={{ marginHorizontal: 14, marginTop: 6 }}>
+            <MediaCarousel slides={heroSlides} height={240} showCaptions={false} showDots={false} />
+            <View style={[styles.heroTop, styles.heroOverlay]} pointerEvents="box-none">
               <Pressable onPress={() => router.back()} style={styles.circleBtn} hitSlop={8}>
                 <Ionicons name="arrow-back" size={20} color="#18181B" />
               </Pressable>
@@ -195,13 +206,12 @@ export default function EventDetailsScreen() {
                 </Pressable>
               </View>
             </View>
-            <Text style={{ fontSize: 68, textAlign: 'center', marginVertical: 20 }}>{event.emoji}</Text>
-            <View style={styles.heroTag}>
-              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>{event.category}</Text>
-            </View>
-          </LinearGradient>
+          </View>
 
           <View style={{ padding: 18 }}>
+            <View style={[styles.heroTag, { alignSelf: 'flex-start', backgroundColor: color + '1F', marginBottom: 10 }]}>
+              <Text style={{ color, fontWeight: '700', fontSize: 12 }}>{event.category}</Text>
+            </View>
             <Text style={styles.title}>{event.title}</Text>
 
             {isPending || isRejected ? (
@@ -219,7 +229,7 @@ export default function EventDetailsScreen() {
               <MetaRow colors={colors} icon="calendar-outline" text={formatDateLong(event.dateISO)} />
               {event.time ? <MetaRow colors={colors} icon="time-outline" text={event.time} /> : null}
               <MetaRow colors={colors} icon={event.isOnline ? 'videocam-outline' : 'location-outline'} text={eventLocation(event)} />
-              <MetaRow colors={colors} icon="people-outline" text={`${attendeesCount.toLocaleString()} people going`} />
+              <MetaRow colors={colors} icon="people-outline" text={`${attendeesCount} ${attendeesCount === 1 ? 'person' : 'people'} going`} />
               <MetaRow colors={colors} icon="pricetag-outline" text={formatPrice(event.price)} highlight />
             </View>
 
@@ -302,7 +312,7 @@ export default function EventDetailsScreen() {
             ) : (
               attendees.map((a) => (
                 <View key={a.id} style={styles.attendeeRow}>
-                  <Avatar name={a.userName || 'U'} size={36} />
+                  <Avatar name={a.userName || 'U'} uri={a.userPhoto} size={36} />
                   <View style={{ flex: 1, marginLeft: 10 }}>
                     <Text style={styles.personName} numberOfLines={1}>{a.userName || 'EventPadi user'}</Text>
                     <Text style={styles.personRole}>Going{a.createdAt ? ` · ${timeAgo(a.createdAt)}` : ''}</Text>
@@ -342,7 +352,7 @@ export default function EventDetailsScreen() {
             ) : (
               discussions.map((d) => (
                 <View key={d.id} style={styles.discussion}>
-                  <Avatar name={d.authorName || 'U'} size={34} />
+                  <Avatar name={d.authorName || 'U'} uri={d.authorPhoto} size={34} />
                   <View style={{ flex: 1, marginLeft: 10 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                       <Text style={styles.personName}>{d.authorName}</Text>
@@ -420,14 +430,8 @@ function MetaRow({ icon, text, highlight, colors }) {
 
 const createStyles = (colors) =>
   StyleSheet.create({
-    hero: {
-      marginHorizontal: 14,
-      marginTop: 6,
-      borderRadius: radius.lg,
-      padding: 14,
-      paddingBottom: 18,
-    },
     heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    heroOverlay: { position: 'absolute', top: 12, left: 12, right: 12 },
     circleBtn: {
       width: 38,
       height: 38,

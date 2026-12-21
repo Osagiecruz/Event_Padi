@@ -63,7 +63,7 @@ export default function Layout() {
             {user ? (
               <>
                 <Link to="/profile" className="flex items-center space-x-2">
-                  <Avatar name={displayName || user.email} size="sm" />
+                  <Avatar name={displayName || user.email} src={profile?.photoURL} size="sm" />
                   <span className="text-sm font-medium text-gray-700 max-w-[140px] truncate">{displayName}</span>
                 </Link>
                 <button

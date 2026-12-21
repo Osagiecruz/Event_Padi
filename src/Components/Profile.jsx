@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MapPin, Pencil, LogOut, Ticket, Heart, Users, ShieldCheck, LayoutDashboard, BadgeCheck } from 'lucide-react';
+import { MapPin, Pencil, LogOut, Ticket, Heart, Users, ShieldCheck, LayoutDashboard, BadgeCheck, Camera } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
-  subscribeEvents, subscribeGroups, toggleListField, EVENT_STATUS_LABEL, ORGANIZER_STATUS_LABEL,
+  subscribeEvents, subscribeGroups, toggleListField, leaveGroup, EVENT_STATUS_LABEL, ORGANIZER_STATUS_LABEL,
 } from '../lib/api';
+import { uploadEventMedia } from '../lib/upload';
+import { coverFor } from '../lib/catalog';
 import { Avatar, Field, Notice } from './ui';
 import EventCard from './EventCard';
 
@@ -16,7 +18,9 @@ export default function Profile() {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ displayName: '', city: '', bio: '' });
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState({ type: 'success', message: '' });
+  const photoInputRef = useRef(null);
 
   useEffect(() => subscribeEvents(setEvents, undefined, user?.uid), [user?.uid]);
   useEffect(() => subscribeGroups(setGroups), []);
@@ -58,6 +62,44 @@ export default function Profile() {
       setNotice({ type: 'error', message: 'Could not save your profile. Please try again.' });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const onPickPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      return setNotice({ type: 'error', message: 'Pick an image file for your profile photo.' });
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      return setNotice({ type: 'error', message: 'Pick a photo smaller than 10 MB.' });
+    }
+    setUploading(true);
+    setNotice({ type: 'success', message: '' });
+    try {
+      const url = await uploadEventMedia(file);
+      await saveProfile({ photoURL: url });
+      setNotice({ type: 'success', message: 'Profile photo updated.' });
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        message: err?.message
+          ? `Could not upload your photo: ${err.message}`
+          : 'Could not upload your photo. Check your connection and try again.',
+      });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const leaveMyGroup = async (group) => {
+    if (!window.confirm(`Leave ${group.name}?`)) return;
+    try {
+      await leaveGroup(group.id, user.uid);
+      setNotice({ type: 'success', message: `You left ${group.name}.` });
+    } catch {
+      setNotice({ type: 'error', message: 'Could not leave the group. Please try again.' });
     }
   };
 
@@ -114,7 +156,25 @@ export default function Profile() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8 mb-8">
         <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-          <Avatar name={displayName || 'U'} size="lg" />
+          <div className="relative w-fit">
+            <Avatar name={displayName || 'U'} src={profile?.photoURL} size="lg" />
+            <button
+              type="button"
+              onClick={() => photoInputRef.current?.click()}
+              disabled={uploading}
+              aria-label="Change profile photo"
+              className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-purple-600 hover:bg-purple-700 text-white flex items-center justify-center border-2 border-white disabled:opacity-60"
+            >
+              <Camera className="w-3.5 h-3.5" />
+            </button>
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/*"
+              onChange={onPickPhoto}
+              className="hidden"
+            />
+          </div>
           <div className="flex-1">
             <h1 className="text-2xl font-extrabold text-gray-900">{displayName || 'EventPadi user'}</h1>
             <p className="text-gray-500 text-sm mt-1">{user?.email}</p>
@@ -124,6 +184,14 @@ export default function Profile() {
               </p>
             ) : null}
             {profile?.bio ? <p className="text-sm text-gray-700 mt-3 leading-relaxed">{profile.bio}</p> : null}
+            <button
+              type="button"
+              onClick={() => photoInputRef.current?.click()}
+              disabled={uploading}
+              className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-purple-700 hover:text-purple-800 disabled:opacity-60"
+            >
+              <Camera className="w-3.5 h-3.5" /> {uploading ? 'Uploading photo...' : profile?.photoURL ? 'Change profile photo' : 'Add profile photo'}
+            </button>
           </div>
           <div className="flex sm:flex-col gap-2">
             <button
@@ -277,18 +345,22 @@ export default function Profile() {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {myGroups.map((group) => (
-              <div key={group.id} className="bg-white border border-gray-100 rounded-2xl p-4 flex items-center gap-3">
-                <span className="w-11 h-11 rounded-xl bg-purple-50 flex items-center justify-center text-xl">{group.emoji}</span>
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-gray-900 text-sm truncate">{group.name}</p>
-                  <p className="text-xs text-gray-500 truncate">{group.subtitle}</p>
+              <div key={group.id} className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
+                <Link to={`/community/${group.id}`} className="block relative h-24 bg-gray-100">
+                  <img src={group.coverImage || coverFor(group.category)} alt={group.name} className="w-full h-full object-cover" loading="lazy" />
+                  <span className="absolute inset-0 bg-[#0c0a1e]/20" />
+                  <span className="absolute bottom-2 left-3 right-3 text-white font-bold text-sm truncate drop-shadow">{group.name}</span>
+                </Link>
+                <div className="p-3 flex items-center gap-2">
+                  <p className="text-xs text-gray-500 truncate flex-1">{group.subtitle}</p>
+                  <Link to={`/community/${group.id}`} className="text-xs font-semibold text-purple-700 px-2 py-1">Open</Link>
+                  <button
+                    onClick={() => leaveMyGroup(group)}
+                    className="text-xs font-semibold text-red-600 hover:text-red-700 px-2 py-1"
+                  >
+                    Leave
+                  </button>
                 </div>
-                <button
-                  onClick={() => toggleListField(user.uid, 'joinedGroupIds', group.id, false)}
-                  className="text-xs font-semibold text-red-600 hover:text-red-700 px-2 py-1"
-                >
-                  Leave
-                </button>
               </div>
             ))}
           </div>

@@ -112,6 +112,34 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid;
       allow update, delete: if signedIn() && resource.data.createdBy == request.auth.uid;
+
+      function isMember() {
+        return signedIn() && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+      }
+
+      // Real group members. A user can only add or remove their own membership.
+      match /members/{uid} {
+        allow read: if signedIn();
+        allow create, update: if isMe(uid);
+        allow delete: if isMe(uid);
+      }
+
+      // Group chat. Only members can read and post.
+      match /messages/{messageId} {
+        allow read: if isMember();
+        allow create: if isMember()
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000;
+        allow update, delete: if false;
+      }
+    }
+
+    // Lets the app count members with a collection group query. Each count is
+    // only a number, the member documents are read from /groups/{groupId}/members.
+    match /{path=**}/members/{uid} {
+      allow read: if signedIn();
     }
 
     // Direct messages. The conversation id is

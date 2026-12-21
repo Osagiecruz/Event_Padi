@@ -46,9 +46,12 @@ export function AuthProvider({ children }) {
     async (data) => {
       if (!user) return;
       await updateProfile(user.uid, data);
-      if (data.displayName) {
+      if (data.displayName || data.photoURL) {
         try {
-          await fbUpdateProfile(user, { displayName: data.displayName });
+          const patch = {};
+          if (data.displayName) patch.displayName = data.displayName;
+          if (data.photoURL) patch.photoURL = data.photoURL;
+          await fbUpdateProfile(user, patch);
         } catch (e) {
           // The Firestore profile is the source of truth in the app.
         }

@@ -14,7 +14,6 @@ import { useAuth } from '../context/AuthContext';
 
 const CATEGORY_OPTIONS = CATEGORIES.filter((c) => c.name !== 'All');
 const CITY_OPTIONS = CITIES.filter((c) => c !== 'All Cities' && c !== 'Online');
-const EMOJIS = ['🎉', '🎶', '💻', '🎨', '🍲', '⚽', '🚀', '🧘', '🎬', '📚'];
 
 function dateToInput(date) {
   const y = date.getFullYear();
@@ -60,7 +59,6 @@ export default function CreateEventScreen() {
   const [form, setForm] = useState({
     title: '',
     category: 'Community',
-    emoji: '🎉',
     date: quickDate(7),
     time: '6:00 PM - 9:00 PM',
     venue: '',
@@ -165,7 +163,6 @@ export default function CreateEventScreen() {
       const id = await createEvent(user.uid, displayName || 'EventPadi organizer', {
         title: form.title.trim(),
         category: form.category,
-        emoji: form.emoji,
         dateISO: parsed.toISOString(),
         time: form.time.trim(),
         venue: form.isOnline ? 'Online event' : form.venue.trim(),
@@ -210,19 +207,6 @@ export default function CreateEventScreen() {
           <Chip key={c.name} label={c.name} active={form.category === c.name} onPress={() => set('category', c.name)} />
         ))}
       </ScrollView>
-
-      <Text style={styles.label}>Event icon</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>
-        {EMOJIS.map((emoji) => (
-          <TouchableOpacity
-            key={emoji}
-            onPress={() => set('emoji', emoji)}
-            style={[styles.emojiPick, form.emoji === emoji && styles.emojiPickActive]}
-          >
-            <Text style={{ fontSize: 22 }}>{emoji}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
         <View>
@@ -328,19 +312,6 @@ const createStyles = (colors) =>
   StyleSheet.create({
     subtitle: { fontSize: 13, color: colors.muted, lineHeight: 19, marginBottom: 16 },
     label: { fontSize: 13, fontWeight: '600', color: colors.text, marginBottom: 6 },
-    emojiPick: {
-      width: 44,
-      height: 44,
-      borderRadius: 12,
-      backgroundColor: colors.card,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginRight: 8,
-      marginBottom: 8,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    emojiPickActive: { borderColor: colors.primary, backgroundColor: colors.soft },
     uploadBox: {
       flexDirection: 'row',
       alignItems: 'center',

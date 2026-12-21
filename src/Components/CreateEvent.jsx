@@ -4,12 +4,11 @@ import { ArrowLeft, Megaphone, Upload, Trash2, ShieldAlert, Clock, Image as Imag
 import { useAuth } from '../context/AuthContext';
 import { createEvent, isVerifiedOrganizer, ORGANIZER_STATUS_LABEL } from '../lib/api';
 import { uploadEventMedia } from '../lib/upload';
-import { CATEGORIES, CITIES } from '../lib/catalog';
+import { CATEGORIES, CITIES, coverFor } from '../lib/catalog';
 import { Chip, Field, Notice } from './ui';
 
 const CATEGORY_OPTIONS = CATEGORIES.filter((c) => c.name !== 'All');
 const CITY_OPTIONS = CITIES.filter((c) => c !== 'All Cities' && c !== 'Online');
-const EMOJIS = ['🎉', '🎶', '💻', '🎨', '🍲', '⚽', '🚀', '🧘', '🎬', '📚'];
 
 function dateInput(date) {
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -29,7 +28,6 @@ export default function CreateEvent() {
   const [form, setForm] = useState({
     title: '',
     category: 'Community',
-    emoji: '🎉',
     date: inDays(7),
     time: '6:00 PM - 9:00 PM',
     venue: '',
@@ -154,7 +152,7 @@ export default function CreateEvent() {
       const id = await createEvent(user.uid, displayName || user.email || 'EventPadi organizer', {
         title: form.title.trim(),
         category: form.category,
-        emoji: form.emoji,
+        coverImage: coverFor(form.category),
         dateISO: parsed.toISOString(),
         time: form.time.trim(),
         venue: form.isOnline ? 'Online event' : form.venue.trim(),
@@ -203,23 +201,6 @@ export default function CreateEvent() {
           </div>
         </div>
 
-        <div>
-          <p className="text-sm font-medium text-gray-700 mb-2">Event icon</p>
-          <div className="flex flex-wrap gap-2">
-            {EMOJIS.map((emoji) => (
-              <button
-                key={emoji}
-                type="button"
-                onClick={() => set('emoji', emoji)}
-                className={`w-11 h-11 rounded-xl border text-xl ${
-                  form.emoji === emoji ? 'border-purple-600 bg-purple-50' : 'border-gray-200 bg-white hover:border-purple-300'
-                }`}
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
-        </div>
 
         <label className="flex items-center justify-between gap-3 border border-gray-200 rounded-xl px-4 py-3 cursor-pointer">
           <span>

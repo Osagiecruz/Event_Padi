@@ -6,6 +6,7 @@ import {
   updateDoc,
   deleteDoc,
   addDoc,
+  collectionGroup,
   onSnapshot,
   query,
   where,
@@ -14,7 +15,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import { SEED_EVENTS, SEED_GROUPS } from './catalog';
+import { SEED_EVENTS, SEED_GROUPS, coverFor } from './catalog';
 import { toDate } from './format';
 
 /* ---------------- Roles ---------------- */
@@ -105,24 +106,26 @@ export async function submitOrganizerVerification(uid, data) {
 /* ---------------- Events ---------------- */
 
 function mapCustomEvent(id, data) {
+  const media = Array.isArray(data.media) ? data.media : [];
+  const firstImage = media.find((m) => m && m.type === 'image' && (m.url || m.uri));
+  const category = data.category || 'Community';
   return {
     id,
     source: 'custom',
     title: data.title || 'Untitled event',
-    category: data.category || 'Community',
-    emoji: data.emoji || '🎉',
+    category,
+    coverImage: data.coverImage || firstImage?.url || firstImage?.uri || coverFor(category),
     dateISO: data.dateISO || new Date().toISOString(),
     time: data.time || '',
     venue: data.venue || '',
     city: data.city || 'Lagos',
     description: data.description || '',
     price: Number(data.price) || 0,
-    attendees: 1,
     tag: data.tag || 'New',
     isOnline: !!data.isOnline,
     organizers: data.organizers || [{ name: data.organizerName || 'EventPadi organizer', role: 'Organizer' }],
     schedule: data.schedule || [],
-    media: Array.isArray(data.media) ? data.media : [],
+    media,
     status: data.status || 'published',
     reviewNote: data.reviewNote || '',
     createdBy: data.createdBy || '',
@@ -180,10 +183,13 @@ export function subscribePendingOrganizers(onChange) {
 }
 
 export async function createEvent(uid, organizerName, data) {
+  const media = data.media || [];
+  const firstImage = media.find((m) => m && m.type === 'image' && (m.url || m.uri));
+  const category = data.category || 'Community';
   const docRef = await addDoc(collection(db, 'events'), {
     title: data.title,
-    category: data.category,
-    emoji: data.emoji || '🎉',
+    category,
+    coverImage: data.coverImage || firstImage?.url || firstImage?.uri || coverFor(category),
     dateISO: data.dateISO,
     time: data.time,
     venue: data.venue,
@@ -195,7 +201,7 @@ export async function createEvent(uid, organizerName, data) {
     organizerName,
     organizers: [{ name: organizerName, role: 'Organizer' }],
     schedule: data.schedule || [],
-    media: data.media || [],
+    media,
     status: 'pending',
     reviewNote: '',
     createdBy: uid,
@@ -226,7 +232,7 @@ export function registrationId(eventId, uid) {
   return `${eventId}__${uid}`;
 }
 
-export async function registerForEvent(event, user, name) {
+export async function registerForEvent(event, user, name, userPhoto = '') {
   const uid = user.uid;
   const displayName = name || user.displayName || (user.email ? user.email.split('@')[0] : 'EventPadi user');
   await setDoc(doc(db, 'registrations', registrationId(event.id, uid)), {
@@ -235,6 +241,7 @@ export async function registerForEvent(event, user, name) {
     uid,
     userName: displayName,
     userEmail: user.email || '',
+    userPhoto: userPhoto || user.photoURL || '',
     status: 'going',
     createdAt: serverTimestamp(),
   });
@@ -245,6 +252,7 @@ export async function registerForEvent(event, user, name) {
         userId: event.createdBy,
         actorId: uid,
         actorName: displayName,
+        actorPhoto: userPhoto || user.photoURL || '',
         type: 'registration',
         eventId: event.id,
         eventTitle: event.title || '',
@@ -348,11 +356,12 @@ export function subscribeDiscussions(eventId, onChange) {
   );
 }
 
-export async function postDiscussion(eventId, user, text) {
+export async function postDiscussion(eventId, user, text, authorPhoto = '') {
   await addDoc(collection(db, 'discussions'), {
     eventId,
     authorId: user.uid,
     authorName: user.displayName || 'EventPadi user',
+    authorPhoto: authorPhoto || user.photoURL || '',
     text,
     createdAt: serverTimestamp(),
   });
@@ -372,9 +381,8 @@ export function subscribeGroups(onChange) {
           name: data.name || 'Untitled group',
           subtitle: data.subtitle || '',
           description: data.description || '',
-          emoji: data.emoji || '👥',
-          memberCount: 1,
           category: data.category || 'Community',
+          coverImage: data.coverImage || coverFor(data.category),
           rules: data.rules || ['Be respectful', 'No spam'],
           createdBy: data.createdBy || '',
           createdAt: toDate(data.createdAt),
@@ -387,18 +395,117 @@ export function subscribeGroups(onChange) {
 }
 
 export async function createGroup(uid, authorName, data) {
+  const category = data.category || 'Community';
   const ref = await addDoc(collection(db, 'groups'), {
     name: data.name,
     subtitle: data.subtitle,
     description: data.description,
-    emoji: data.emoji || '👥',
-    category: data.category || 'Community',
+    category,
+    coverImage: data.coverImage || coverFor(category),
     rules: data.rules || ['Be respectful', 'No spam'],
     createdBy: uid,
     createdByName: authorName,
     createdAt: serverTimestamp(),
   });
   return ref.id;
+}
+
+
+/* ---------------- Group membership and group chat ---------------- */
+
+export async function joinGroup(gid, uid, profile = {}) {
+  const name = profile.displayName || profile.name || 'EventPadi user';
+  await setDoc(doc(db, 'groups', gid, 'members', uid), {
+    uid,
+    name,
+    photoURL: profile.photoURL || '',
+    joinedAt: serverTimestamp(),
+  });
+  await toggleListField(uid, 'joinedGroupIds', gid, true);
+}
+
+export async function leaveGroup(gid, uid) {
+  try {
+    await deleteDoc(doc(db, 'groups', gid, 'members', uid));
+  } catch {
+    // The member doc may not exist for older memberships.
+  }
+  await toggleListField(uid, 'joinedGroupIds', gid, false);
+}
+
+// Keeps the member list in sync when a user joined before this feature existed.
+export async function ensureGroupMember(gid, uid, profile = {}) {
+  const ref = doc(db, 'groups', gid, 'members', uid);
+  const snap = await getDoc(ref);
+  if (snap.exists()) return;
+  const name = profile.displayName || profile.name || 'EventPadi user';
+  await setDoc(ref, {
+    uid,
+    name,
+    photoURL: profile.photoURL || '',
+    joinedAt: serverTimestamp(),
+  });
+}
+
+export function subscribeGroupMembers(gid, onChange) {
+  return onSnapshot(
+    collection(db, 'groups', gid, 'members'),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return { id: d.id, uid: data.uid || d.id, ...data, joinedAt: toDate(data.joinedAt) };
+        })
+        .sort((a, b) => (a.joinedAt?.getTime() || 0) - (b.joinedAt?.getTime() || 0));
+      onChange(list);
+    },
+    () => onChange([])
+  );
+}
+
+// Real member counts for every group, taken from the members collection.
+export function subscribeGroupMemberCounts(onChange) {
+  return onSnapshot(
+    collectionGroup(db, 'members'),
+    (snap) => {
+      const counts = {};
+      snap.docs.forEach((d) => {
+        const gid = d.ref.parent.parent?.id;
+        if (!gid) return;
+        counts[gid] = (counts[gid] || 0) + 1;
+      });
+      onChange(counts);
+    },
+    () => onChange({})
+  );
+}
+
+export function subscribeGroupMessages(gid, onChange) {
+  return onSnapshot(
+    collection(db, 'groups', gid, 'messages'),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return { id: d.id, ...data, createdAt: toDate(data.createdAt) };
+        })
+        .sort((a, b) => (a.createdAt?.getTime() || 0) - (b.createdAt?.getTime() || 0));
+      onChange(list);
+    },
+    () => onChange([])
+  );
+}
+
+export async function sendGroupMessage(gid, user, text, senderPhoto = '') {
+  const trimmed = text.trim();
+  if (!trimmed) return;
+  await addDoc(collection(db, 'groups', gid, 'messages'), {
+    senderId: user.uid,
+    senderName: user.displayName || 'EventPadi user',
+    senderPhoto: senderPhoto || user.photoURL || '',
+    text: trimmed,
+    createdAt: serverTimestamp(),
+  });
 }
 
 /* ---------------- Chat (attendees of the same event only) ---------------- */

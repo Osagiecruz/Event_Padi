@@ -1,12 +1,16 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 
 export function Brand({ light = false }) {
   return (
     <Link to="/" className="inline-flex items-center space-x-2">
-      <span className="w-9 h-9 bg-gradient-to-br from-purple-600 to-pink-500 rounded-xl flex items-center justify-center">
-        <Calendar className="w-5 h-5 text-white" />
+      <span className="relative w-9 h-9 bg-gradient-to-br from-purple-600 to-pink-500 rounded-xl flex items-center justify-center overflow-hidden">
+        <span className="absolute left-0 right-0 top-0 h-1.5 bg-white/95" />
+        <span className="absolute left-[30%] right-[30%] top-0 h-3 bg-white rounded-b-md" />
+        <span className="absolute left-1 right-1 top-2 bottom-1.5 bg-white rounded-md" />
+        <span className="absolute left-[52%] right-[30%] top-2 bottom-[52%] bg-pink-500 rounded-t-md" />
+        <span className="absolute left-1 right-1 top-[62%] h-px bg-purple-200" />
       </span>
       <span className={`text-xl font-extrabold ${light ? 'text-white' : 'text-gray-900'}`}>EventPadi</span>
     </Link>
@@ -43,10 +47,19 @@ export function Notice({ type = 'error', message, onClose }) {
   );
 }
 
-export function Avatar({ name = '', size = 'md', className = '' }) {
+export function Avatar({ name = '', src, size = 'md', className = '' }) {
   const sizes = { sm: 'w-8 h-8 text-xs', md: 'w-10 h-10 text-sm', lg: 'w-16 h-16 text-xl' };
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
   const initials = parts.length ? (parts[0][0] + (parts[1] ? parts[1][0] : '')).toUpperCase() : '?';
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt={name || 'Profile photo'}
+        className={`${sizes[size]} rounded-full object-cover flex-shrink-0 bg-purple-100 ${className}`}
+      />
+    );
+  }
   return (
     <span
       className={`${sizes[size]} rounded-full bg-purple-100 text-purple-700 font-bold flex items-center justify-center flex-shrink-0 ${className}`}
@@ -57,9 +70,14 @@ export function Avatar({ name = '', size = 'md', className = '' }) {
 }
 
 export function EmptyState({ icon, title, message, action }) {
+  const Icon = typeof icon === 'function' || (icon && typeof icon === 'object' && icon.$$typeof) ? icon : null;
   return (
     <div className="bg-white border border-gray-100 rounded-2xl p-10 text-center">
-      <div className="text-4xl mb-3">{icon || '✨'}</div>
+      {Icon ? (
+        <div className="w-12 h-12 rounded-full bg-purple-50 flex items-center justify-center mx-auto mb-3">
+          <Icon className="w-6 h-6 text-purple-600" />
+        </div>
+      ) : null}
       <h3 className="text-lg font-bold text-gray-900">{title}</h3>
       {message ? <p className="text-sm text-gray-500 mt-1 max-w-md mx-auto">{message}</p> : null}
       {action ? <div className="mt-4 flex justify-center">{action}</div> : null}

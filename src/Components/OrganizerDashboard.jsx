@@ -10,6 +10,7 @@ import {
 } from '../lib/api';
 import { formatDateLong, formatPrice, timeAgo } from '../lib/format';
 import { Avatar, Notice, PageLoader } from './ui';
+import { coverFor } from '../lib/catalog';
 
 export default function OrganizerDashboard() {
   const navigate = useNavigate();
@@ -159,12 +160,11 @@ export default function OrganizerDashboard() {
               return (
                 <div key={event.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
                   <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                    <div
-                      className="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl flex-shrink-0"
-                      style={{ backgroundColor: '#7C3AED18' }}
-                    >
-                      {event.emoji}
-                    </div>
+                    <img
+                      src={event.coverImage || event.media?.find((m) => m.type === 'image')?.url || coverFor(event.category)}
+                      alt={event.title}
+                      className="w-16 h-14 rounded-2xl object-cover bg-gray-100 flex-shrink-0"
+                    />
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="font-bold text-gray-900">{event.title}</h3>
@@ -203,7 +203,7 @@ export default function OrganizerDashboard() {
                       <div className="divide-y divide-gray-50">
                         {s.recent.map((r) => (
                           <div key={r.id} className="flex items-center gap-3 py-2">
-                            <Avatar name={r.userName || 'U'} size="sm" />
+                            <Avatar name={r.userName || 'U'} src={r.userPhoto} size="sm" />
                             <div className="flex-1 min-w-0">
                               <p className="text-sm font-semibold text-gray-900 truncate">{r.userName || 'EventPadi user'}</p>
                               <p className="text-xs text-gray-500 truncate">{r.userEmail || ''}</p>

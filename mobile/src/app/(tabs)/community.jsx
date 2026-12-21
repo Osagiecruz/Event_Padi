@@ -9,32 +9,40 @@ import {
   Modal,
   Pressable,
   Alert,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { Screen, Field, Button, Chip, Notice, EmptyState, Loading } from '../../components/ui';
-import { useColors, radius, shadow, CATEGORY_COLORS  } from '../../theme';
-import { subscribeGroups, createGroup, toggleListField } from '../../lib/api';
-import { CATEGORIES } from '../../lib/catalog';
+import { radius, shadow } from '../../theme';
+import { useColors } from '../../context/ThemeContext';
+import {
+  subscribeGroups,
+  subscribeGroupMemberCounts,
+  createGroup,
+  joinGroup,
+  leaveGroup,
+} from '../../lib/api';
+import { CATEGORIES, coverFor } from '../../lib/catalog';
 import { useAuth } from '../../context/AuthContext';
 
-const EMOJIS = ['👥', '🎉', '🚀', '🎨', '🎧', '⚽', '📚', '🍲', '💡', '🥾'];
 const GROUP_CATEGORIES = CATEGORIES.filter((c) => c.name !== 'All');
 
 export default function CommunityScreen() {
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const router = useRouter();
   const { user, profile, displayName } = useAuth();
   const [groups, setGroups] = useState([]);
+  const [counts, setCounts] = useState({});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({
     name: '',
     subtitle: '',
     description: '',
     category: 'Community',
-    emoji: '👥',
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -48,6 +56,8 @@ export default function CommunityScreen() {
     []
   );
 
+  useEffect(() => subscribeGroupMemberCounts(setCounts), []);
+
   const joined = profile?.joinedGroupIds || [];
 
   const filtered = useMemo(() => {
@@ -58,16 +68,25 @@ export default function CommunityScreen() {
     );
   }, [groups, search]);
 
+  const memberProfile = () => ({
+    displayName: displayName || 'EventPadi user',
+    photoURL: profile?.photoURL || '',
+  });
+
   const toggleJoin = async (group) => {
     if (!user) return;
     const isJoined = joined.includes(group.id);
     try {
-      await toggleListField(user.uid, 'joinedGroupIds', group.id, !isJoined);
-      if (selected && selected.id === group.id) {
-        // keep modal text in sync through the profile subscription
+      if (isJoined) {
+        await leaveGroup(group.id, user.uid);
+      } else {
+        await joinGroup(group.id, user.uid, memberProfile());
       }
     } catch (e) {
-      Alert.alert('Could not update group', 'Please check your connection and try again.');
+      Alert.alert(
+        'Could not update group',
+        'Please check your connection and try again. If this is a new group, the Firestore rules may need to be published.'
+      );
     }
   };
 
@@ -82,10 +101,12 @@ export default function CommunityScreen() {
         name: form.name.trim(),
         subtitle: form.subtitle.trim() || 'New community group',
         description: form.description.trim(),
+        coverImage: coverFor(form.category),
       });
-      await toggleListField(user.uid, 'joinedGroupIds', id, true);
+      await joinGroup(id, user.uid, memberProfile());
       setCreateOpen(false);
-      setForm({ name: '', subtitle: '', description: '', category: 'Community', emoji: '👥' });
+      setForm({ name: '', subtitle: '', description: '', category: 'Community' });
+      router.push(`/group/${id}`);
     } catch (e) {
       setError('Could not create the group. Please try again.');
     } finally {
@@ -128,70 +149,43 @@ export default function CommunityScreen() {
       ) : (
         filtered.map((group) => {
           const isJoined = joined.includes(group.id);
-          const color = CATEGORY_COLORS[group.category] || colors.primary;
+          const count = counts[group.id] || 0;
           return (
-            <TouchableOpacity key={group.id} activeOpacity={0.9} style={styles.card} onPress={() => setSelected(group)}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <View style={[styles.emojiBox, { backgroundColor: color + '18' }]}>
-                  <Text style={{ fontSize: 24 }}>{group.emoji}</Text>
+            <TouchableOpacity
+              key={group.id}
+              activeOpacity={0.9}
+              style={styles.card}
+              onPress={() => router.push(`/group/${group.id}`)}
+            >
+              <Image
+                source={{ uri: group.coverImage || coverFor(group.category) }}
+                style={styles.cover}
+                resizeMode="cover"
+              />
+              <View style={styles.cardBody}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.groupName}>{group.name}</Text>
+                    <Text style={styles.groupSub} numberOfLines={1}>{group.subtitle}</Text>
+                    <Text style={styles.groupMeta}>
+                      {group.category} · {count} {count === 1 ? 'member' : 'members'}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={[styles.joinBtn, isJoined && styles.joinedBtn]}
+                    onPress={() => toggleJoin(group)}
+                  >
+                    <Text style={[styles.joinText, isJoined && { color: colors.primary }]}>
+                      {isJoined ? 'Joined' : 'Join'}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={styles.groupName}>{group.name}</Text>
-                  <Text style={styles.groupSub} numberOfLines={1}>{group.subtitle}</Text>
-                  <Text style={styles.groupMeta}>
-                    {group.category} · {(group.memberCount + (isJoined && group.source !== 'custom' ? 1 : 0)).toLocaleString()} members
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  style={[styles.joinBtn, isJoined && styles.joinedBtn]}
-                  onPress={() => toggleJoin(group)}
-                >
-                  <Text style={[styles.joinText, isJoined && { color: colors.primary }]}>
-                    {isJoined ? 'Joined' : 'Join'}
-                  </Text>
-                </TouchableOpacity>
+                <Text style={styles.desc} numberOfLines={2}>{group.description}</Text>
               </View>
-              <Text style={styles.desc} numberOfLines={2}>{group.description}</Text>
             </TouchableOpacity>
           );
         })
       )}
-
-      {/* Group details modal */}
-      <Modal visible={!!selected} transparent animationType="slide" onRequestClose={() => setSelected(null)}>
-        <View style={styles.backdrop}>
-          <View style={styles.sheet}>
-            {selected ? (
-              <ScrollView showsVerticalScrollIndicator={false}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
-                  <Text style={{ fontSize: 40 }}>{selected.emoji}</Text>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text style={styles.sheetTitle}>{selected.name}</Text>
-                    <Text style={styles.groupSub}>{selected.subtitle}</Text>
-                  </View>
-                  <Pressable onPress={() => setSelected(null)} hitSlop={10}>
-                    <Ionicons name="close" size={22} color={colors.muted} />
-                  </Pressable>
-                </View>
-                <Text style={styles.descFull}>{selected.description}</Text>
-
-                <Text style={styles.sheetLabel}>Group rules</Text>
-                {(selected.rules || []).map((rule) => (
-                  <Text key={rule} style={styles.rule}>• {rule}</Text>
-                ))}
-
-                <Button
-                  title={joined.includes(selected.id) ? 'Leave group' : 'Join group'}
-                  variant={joined.includes(selected.id) ? 'outline' : 'primary'}
-                  icon={joined.includes(selected.id) ? 'exit-outline' : 'add'}
-                  onPress={() => toggleJoin(selected)}
-                  style={{ marginTop: 18 }}
-                />
-              </ScrollView>
-            ) : null}
-          </View>
-        </View>
-      </Modal>
 
       {/* Create group modal */}
       <Modal visible={createOpen} transparent animationType="slide" onRequestClose={() => setCreateOpen(false)}>
@@ -235,17 +229,9 @@ export default function CommunityScreen() {
                   />
                 ))}
               </ScrollView>
-              <Text style={styles.label}>Group icon</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 14 }}>
-                {EMOJIS.map((emoji) => (
-                  <TouchableOpacity
-                    key={emoji}
-                    onPress={() => setForm((p) => ({ ...p, emoji }))}
-                    style={[styles.emojiPick, form.emoji === emoji && styles.emojiPickActive]}
-                  >
-                    <Text style={{ fontSize: 22 }}>{emoji}</Text>
-                  </TouchableOpacity>
-                ))}
+              <View style={styles.previewRow}>
+                <Image source={{ uri: coverFor(form.category) }} style={styles.previewImg} resizeMode="cover" />
+                <Text style={styles.previewText}>This photo will be the cover for your group.</Text>
               </View>
               <Button title="Create group" onPress={submitGroup} loading={busy} />
             </ScrollView>
@@ -283,14 +269,15 @@ const createStyles = (colors) =>
   card: {
     backgroundColor: colors.card,
     borderRadius: radius.lg,
-    padding: 14,
-    marginBottom: 12,
+    overflow: 'hidden',
+    marginBottom: 14,
     ...shadow,
   },
-  emojiBox: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  cover: { width: '100%', height: 110, backgroundColor: colors.soft },
+  cardBody: { padding: 14 },
   groupName: { fontSize: 16, fontWeight: '800', color: colors.text },
   groupSub: { fontSize: 12, color: colors.muted, marginTop: 2 },
-  groupMeta: { fontSize: 11, color: colors.muted, marginTop: 4 },
+  groupMeta: { fontSize: 11, color: colors.muted, marginTop: 4, fontWeight: '600' },
   joinBtn: {
     backgroundColor: colors.primary,
     paddingHorizontal: 14,
@@ -300,30 +287,17 @@ const createStyles = (colors) =>
   joinedBtn: { backgroundColor: colors.soft },
   joinText: { color: '#fff', fontWeight: '700', fontSize: 12 },
   desc: { fontSize: 13, color: colors.muted, lineHeight: 19, marginTop: 10 },
-  descFull: { fontSize: 14, color: colors.text, lineHeight: 21 },
   backdrop: { flex: 1, backgroundColor: 'rgba(17, 12, 46, 0.5)', justifyContent: 'flex-end' },
   sheet: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
     maxHeight: '88%',
   },
   sheetTitle: { fontSize: 20, fontWeight: '800', color: colors.text },
-  sheetLabel: { fontSize: 13, fontWeight: '700', color: colors.text, marginTop: 16, marginBottom: 6 },
-  rule: { fontSize: 13, color: colors.muted, lineHeight: 21 },
   label: { fontSize: 13, fontWeight: '600', color: colors.text, marginBottom: 6 },
-  emojiPick: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: colors.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 8,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  emojiPickActive: { borderColor: colors.primary, backgroundColor: colors.soft },
+  previewRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
+  previewImg: { width: 54, height: 40, borderRadius: 10, backgroundColor: colors.soft },
+  previewText: { flex: 1, marginLeft: 10, fontSize: 12, color: colors.muted, lineHeight: 17 },
 });

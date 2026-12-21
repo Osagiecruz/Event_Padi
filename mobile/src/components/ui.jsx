@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -51,7 +52,12 @@ export function Brand({ size = 'md' }) {
         end={{ x: 1, y: 1 }}
         style={[styles.logoBox, big && { width: 52, height: 52, borderRadius: 16 }]}
       >
-        <Ionicons name="calendar" size={big ? 28 : 18} color="#fff" />
+        <View style={styles.markRow}>
+          <View style={[styles.markStub, big && { width: 5, height: 22 }]} />
+          <View style={[styles.markMain, big && { width: 17, height: 22 }]}>
+            <View style={[styles.markNotch, big && { width: 9, height: 9, borderRadius: 5 }]} />
+          </View>
+        </View>
       </LinearGradient>
       <Text style={[styles.logoText, big && { fontSize: 28 }]}>EventPadi</Text>
     </View>
@@ -207,9 +213,23 @@ export function Chip({ label, active, onPress, style }) {
   );
 }
 
-export function Avatar({ name, size = 40, color }) {
+export function Avatar({ name, uri, size = 40, color }) {
   const colors = useColors();
   const tint = color || colors.primary;
+  if (uri) {
+    return (
+      <Image
+        source={{ uri }}
+        style={{
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: colors.soft,
+        }}
+        resizeMode="cover"
+      />
+    );
+  }
   return (
     <View
       style={{
@@ -277,6 +297,17 @@ const createStyles = (colors) =>
     safe: { flex: 1, backgroundColor: colors.bg },
     scrollPad: { padding: 18, paddingBottom: 36 },
     logoBox: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+    markRow: { flexDirection: 'row', alignItems: 'center' },
+    markStub: { width: 4, height: 16, borderRadius: 1.5, backgroundColor: '#fff', marginRight: 2 },
+    markMain: {
+      width: 12,
+      height: 16,
+      borderRadius: 3,
+      backgroundColor: '#fff',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    markNotch: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent },
     logoText: { fontSize: 20, fontWeight: '800', color: colors.text, marginLeft: 8 },
     btn: { borderRadius: radius.md, overflow: 'hidden' },
     btnInner: {

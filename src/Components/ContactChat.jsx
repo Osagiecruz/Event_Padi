@@ -69,6 +69,7 @@ export default function ContactChat() {
 
   const otherOf = (c) => c.participants.find((p) => p !== user.uid);
   const nameOf = (uid) => userMap[uid]?.displayName || userMap[uid]?.email || 'EventPadi user';
+  const photoOf = (uid) => userMap[uid]?.photoURL || '';
 
   const activeOtherUid = activeConvo ? otherOf(activeConvo) : null;
   const activeName = activeOtherUid ? nameOf(activeOtherUid) : 'EventPadi user';
@@ -113,7 +114,7 @@ export default function ContactChat() {
           active ? 'bg-purple-50 border-r-2 border-r-purple-600' : 'hover:bg-gray-50'
         }`}
       >
-        <Avatar name={name} />
+        <Avatar name={name} src={photoOf(other)} />
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-semibold text-gray-900 truncate">{name}</span>
@@ -152,7 +153,7 @@ export default function ContactChat() {
               return (
                 <div key={c.id} className="flex flex-col sm:flex-row sm:items-center gap-3 py-3">
                   <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <Avatar name={nameOf(other)} />
+                    <Avatar name={nameOf(other)} src={photoOf(other)} />
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-gray-900 truncate">{nameOf(other)}</p>
                       <p className="text-xs text-gray-500 truncate">{c.eventTitle || 'Same event'}</p>
@@ -230,7 +231,7 @@ export default function ContactChat() {
           {!activeCid ? (
             <div className="flex-1 flex items-center justify-center p-8">
               <EmptyState
-                icon="💬"
+                icon={MessageCircle}
                 title="Select a chat"
                 message="Pick a conversation on the left. You can start a new one from any event you are going to."
               />
@@ -240,7 +241,7 @@ export default function ContactChat() {
           ) : (
             <>
               <div className="flex items-center gap-3 px-5 py-3 border-b border-gray-100">
-                <Avatar name={activeName} />
+                <Avatar name={activeName} src={photoOf(activeOtherUid)} />
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-gray-900 text-sm truncate">{activeName}</p>
                   <p className="text-xs text-gray-500 truncate flex items-center gap-1">

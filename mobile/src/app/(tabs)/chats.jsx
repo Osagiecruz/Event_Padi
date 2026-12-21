@@ -43,6 +43,7 @@ export default function ChatsScreen() {
 
   const otherOf = (c) => c.participants.find((p) => p !== user?.uid);
   const nameOf = (uid) => userMap[uid]?.displayName || userMap[uid]?.email || 'EventPadi user';
+  const photoOf = (uid) => userMap[uid]?.photoURL || '';
 
   const incoming = conversations.filter((c) => c.status === 'pending' && c.requestedBy !== user?.uid);
   const outgoing = conversations.filter((c) => c.status === 'pending' && c.requestedBy === user?.uid);
@@ -76,7 +77,7 @@ export default function ChatsScreen() {
         activeOpacity={0.85}
         onPress={() => router.push(`/chat/${conversation.id}`)}
       >
-        <Avatar name={name} size={46} />
+        <Avatar name={name} uri={photoOf(otherUid)} size={46} />
         <View style={{ flex: 1, marginLeft: 12 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
@@ -125,7 +126,7 @@ export default function ChatsScreen() {
             return (
               <View key={c.id} style={styles.requestCard}>
                 <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }} onPress={() => router.push(`/chat/${c.id}`)} activeOpacity={0.85}>
-                  <Avatar name={name} size={42} />
+                  <Avatar name={name} uri={photoOf(otherOf(c))} size={42} />
                   <View style={{ flex: 1, marginLeft: 10 }}>
                     <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
                     <Text style={styles.rowEvent} numberOfLines={1}>{c.eventTitle || 'Same event'}</Text>
