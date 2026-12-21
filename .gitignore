@@ -31,3 +31,4 @@ mobile/*.jks
 mobile/*.keystore
 mobile/.env
 .env
+mobile/downloads
