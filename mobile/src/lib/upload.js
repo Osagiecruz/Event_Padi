@@ -121,7 +121,7 @@ export async function uploadPrivateDoc(token, file) {
   if (!result.ok || !result.data?.public_id) {
     const message = result.data?.error?.message || 'Upload failed.';
     if (result.status === 401 || /signature/i.test(message)) {
-      throw new Error('Private document upload is not set up correctly. Paste a link to your document instead, or try again later.');
+      throw new Error('Private document upload is not set up correctly. Try again later.');
     }
     throw new Error(message);
   }

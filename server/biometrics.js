@@ -6,7 +6,9 @@ import { getCloudinary, CLOUD_NAME } from './cloud.js';
 
 const require = createRequire(import.meta.url);
 const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model';
-const MAX_BYTES = 12 * 1024 * 1024;
+const MAX_BYTES = 10 * 1024 * 1024;
+// Blur limit. A sharp photo scores well above this; a blurry one scores near 0.
+const MIN_SHARPNESS = 25;
 
 export function parsePrivateRef(reference, uid) {
   const parts = String(reference || '').trim().split(':');
@@ -53,6 +55,38 @@ async function checkImage(buffer) {
   if (Math.min(meta.width || 0, meta.height || 0) < 200) {
     throw new Error('That photo is too small to check. Use a clearer, larger photo.');
   }
+  const sharpness = await sharpnessScore(buffer);
+  if (sharpness < MIN_SHARPNESS) {
+    throw new Error('That photo looks blurry. Take a clearer photo in good light and try again.');
+  }
+}
+
+// Measures how sharp an image is. It finds the edges (Laplacian) on a small
+// grey copy and returns how much those edges vary. Blurry images score low.
+export async function sharpnessScore(buffer) {
+  const { data, info } = await sharp(buffer)
+    .rotate()
+    .resize({ width: 800, withoutEnlargement: true })
+    .greyscale()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const { width, height } = info;
+  if (width < 3 || height < 3) return 0;
+  let sum = 0;
+  let sumSq = 0;
+  let count = 0;
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      const i = y * width + x;
+      const lap = 4 * data[i] - data[i - 1] - data[i + 1] - data[i - width] - data[i + width];
+      sum += lap;
+      sumSq += lap * lap;
+      count += 1;
+    }
+  }
+  if (!count) return 0;
+  const mean = sum / count;
+  return sumSq / count - mean * mean;
 }
 
 // Improve the image for reading small text.

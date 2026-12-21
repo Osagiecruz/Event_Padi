@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { Screen, Field, Button, Chip, Notice } from '../components/ui';
+import { Screen, Field, Button, Chip, Notice, Loading } from '../components/ui';
 import { useColors } from '../context/ThemeContext';
 import { radius, shadow } from '../theme';
 import { becomeOrganizer, submitOrganizerVerification } from '../lib/api';
@@ -11,6 +11,20 @@ import { uploadPrivateDoc, verifyOrganizerIdentity, safeName } from '../lib/uplo
 import { useAuth } from '../context/AuthContext';
 
 const ID_TYPES = ['National ID', 'Passport', "Driver's licence", 'Voter card'];
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const PHOTO_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+
+function photoProblem(asset) {
+  const type = String(asset?.mimeType || 'image/jpeg').toLowerCase();
+  if (!PHOTO_TYPES.includes(type)) return 'Choose a JPG or PNG photo.';
+  if (asset?.fileSize && asset.fileSize > MAX_PHOTO_BYTES) {
+    return 'That photo is larger than 10 MB. Choose a smaller photo.';
+  }
+  if (asset?.width && asset?.height && Math.min(asset.width, asset.height) < 200) {
+    return 'That photo is too small to check. Choose a clearer, larger photo.';
+  }
+  return '';
+}
 
 export default function OrganizerVerifyScreen() {
   const router = useRouter();
@@ -31,6 +45,9 @@ export default function OrganizerVerifyScreen() {
   const [uploading, setUploading] = useState('');
   const [error, setError] = useState('');
   const [livenessUrls, setLivenessUrls] = useState([]);
+  const [livenessPreviews, setLivenessPreviews] = useState([]);
+  // Local previews so the organizer can check the photo before sending it.
+  const [previews, setPreviews] = useState({ id: '', evidence: '' });
 
   useEffect(() => {
     if (profile) {
@@ -46,21 +63,25 @@ export default function OrganizerVerifyScreen() {
   const pickAndUpload = async (kind) => {
     setError('');
     try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        return setError('Allow photo access in your phone settings to choose a photo.');
+      }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         quality: 0.7,
       });
       if (result.canceled || !result.assets?.length) return;
       const asset = result.assets[0];
-      if (asset.fileSize && asset.fileSize > 10 * 1024 * 1024) {
-        return setError('That file is larger than 10 MB. Pick a smaller photo.');
-      }
+      const problem = photoProblem(asset);
+      if (problem) return setError(problem);
       setUploading(kind);
       const name = safeName(asset.fileName || `photo-${Date.now()}.jpg`);
       const type = asset.mimeType || 'image/jpeg';
       const token = await user.getIdToken();
       const ref = await uploadPrivateDoc(token, { uri: asset.uri, name, type });
       setForm((p) => ({ ...p, [kind === 'id' ? 'idDocumentUrl' : 'eventEvidenceUrl']: ref }));
+      setPreviews((p) => ({ ...p, [kind]: asset.uri }));
     } catch (e) {
       setError(e?.message || 'Upload failed. Check your connection and try again.');
     } finally {
@@ -90,17 +111,25 @@ export default function OrganizerVerifyScreen() {
       });
       if (result.canceled || !result.assets?.length) return;
       const asset = result.assets[0];
+      const problem = photoProblem(asset);
+      if (problem) return setError(problem);
       setUploading('liveness');
       const name = safeName(asset.fileName || `liveness-${step + 1}.jpg`);
       const type = asset.mimeType || 'image/jpeg';
       const token = await user.getIdToken();
       const ref = await uploadPrivateDoc(token, { uri: asset.uri, name, type });
       setLivenessUrls((prev) => (prev.length === step ? [...prev, ref] : prev));
+      setLivenessPreviews((prev) => (prev.length === step ? [...prev, asset.uri] : prev));
     } catch (e) {
       setError(e?.message || 'Could not take the liveness photo. Try again.');
     } finally {
       setUploading('');
     }
+  };
+
+  const resetLiveness = () => {
+    setLivenessUrls([]);
+    setLivenessPreviews([]);
   };
 
   const submit = async () => {
@@ -145,7 +174,10 @@ export default function OrganizerVerifyScreen() {
       });
       router.replace('/profile');
     } catch (e) {
-      setError('Your details passed the check, but we could not send them. Check your connection and try again.');
+      const message = e?.code === 'permission-denied'
+        ? 'We could not save your details because the request was refused. Make sure the latest Firestore rules are published, then try again.'
+        : 'Your details passed the check, but we could not send them. Check your connection and try again.';
+      setError(message);
     } finally {
       setBusy(false);
     }
@@ -161,6 +193,14 @@ export default function OrganizerVerifyScreen() {
   };
 
   const formOpen = status === 'unverified' || status === 'rejected';
+
+  if (!profile) {
+    return (
+      <Screen>
+        <Loading label="Loading your profile..." />
+      </Screen>
+    );
+  }
 
   return (
     <Screen>
@@ -227,32 +267,15 @@ export default function OrganizerVerifyScreen() {
               {uploading === 'id' ? 'Uploading...' : form.idDocumentUrl ? 'Document added. Tap to replace.' : 'Choose a clear photo of the front'}
             </Text>
           </TouchableOpacity>
-          <Text style={styles.small}>All four corners and your face must show. We read the photo before review.</Text>
-
-          <Text style={styles.section}>3. Liveness check</Text>
-          <Text style={styles.infoText}>
-            Take 3 live photos with your front camera. Look straight, turn left, then turn right. We compare them with your ID photo.
-          </Text>
-          {livenessUrls.length === 3 ? (
-            <View style={styles.infoCard}>
-              <Text style={[styles.uploadText, { color: colors.success || '#059669', marginLeft: 0 }]}>Liveness photos added (3 of 3)</Text>
-              <TouchableOpacity onPress={() => setLivenessUrls([])} disabled={uploading !== '' || busy} activeOpacity={0.8}>
-                <Text style={{ marginTop: 8, color: colors.primary, fontWeight: '700', fontSize: 13 }}>Start the liveness check again</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <>
-              <Text style={[styles.label, { color: colors.primary }]}>
-                Step {livenessUrls.length + 1} of 3: {LIVENESS_STEPS[livenessUrls.length]}
+          {previews.id ? (
+            <View style={styles.previewWrap}>
+              <Image source={{ uri: previews.id }} style={styles.preview} resizeMode="contain" />
+              <Text style={styles.previewNote}>
+                Check this photo. All four corners, your face and the ID number must be clear. Tap the box above to change it.
               </Text>
-              <TouchableOpacity style={styles.uploadBox} onPress={takeLivenessPhoto} disabled={uploading !== '' || busy} activeOpacity={0.85}>
-                <Ionicons name="camera-outline" size={20} color={colors.primary} />
-                <Text style={styles.uploadText}>
-                  {uploading === 'liveness' ? 'Uploading photo...' : `Take live photo ${livenessUrls.length + 1} of 3`}
-                </Text>
-              </TouchableOpacity>
-            </>
-          )}
+            </View>
+          ) : null}
+          <Text style={styles.small}>Choose a JPG or PNG photo up to 10 MB. Blurry photos are not accepted. All four corners and your face must show.</Text>
 
           <Text style={styles.section}>2. About your events</Text>
           <Field label="Organization or brand name (optional)" placeholder="e.g. Lagos Creators Club" value={form.organizationName} onChangeText={(v) => set('organizationName', v)} />
@@ -270,6 +293,44 @@ export default function OrganizerVerifyScreen() {
               {uploading === 'evidence' ? 'Uploading...' : form.eventEvidenceUrl ? 'Evidence added. Tap to replace.' : 'Choose a photo of your evidence'}
             </Text>
           </TouchableOpacity>
+          {previews.evidence ? (
+            <View style={styles.previewWrap}>
+              <Image source={{ uri: previews.evidence }} style={styles.preview} resizeMode="contain" />
+              <Text style={styles.previewNote}>Check this evidence photo. Tap the box above to change it.</Text>
+            </View>
+          ) : null}
+
+          <Text style={styles.section}>3. Liveness check</Text>
+          <Text style={styles.infoText}>
+            Take 3 live photos with your front camera. Look straight, turn left, then turn right. We compare them with your ID photo.
+          </Text>
+          {livenessUrls.length === 3 ? (
+            <View style={styles.infoCard}>
+              <Text style={[styles.uploadText, { color: colors.success || '#059669', marginLeft: 0 }]}>Liveness photos added (3 of 3)</Text>
+              {livenessPreviews.length ? (
+                <View style={styles.thumbRow}>
+                  {livenessPreviews.map((uri, i) => (
+                    <Image key={`${uri}-${i}`} source={{ uri }} style={styles.thumb} resizeMode="cover" />
+                  ))}
+                </View>
+              ) : null}
+              <TouchableOpacity onPress={resetLiveness} disabled={uploading !== '' || busy} activeOpacity={0.8}>
+                <Text style={{ marginTop: 8, color: colors.primary, fontWeight: '700', fontSize: 13 }}>Start the liveness check again</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <>
+              <Text style={[styles.label, { color: colors.primary }]}>
+                Step {livenessUrls.length + 1} of 3: {LIVENESS_STEPS[livenessUrls.length]}
+              </Text>
+              <TouchableOpacity style={styles.uploadBox} onPress={takeLivenessPhoto} disabled={uploading !== '' || busy} activeOpacity={0.85}>
+                <Ionicons name="camera-outline" size={20} color={colors.primary} />
+                <Text style={styles.uploadText}>
+                  {uploading === 'liveness' ? 'Uploading photo...' : `Take live photo ${livenessUrls.length + 1} of 3`}
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
 
           <Button title={busy ? 'Checking your ID and liveness...' : 'Send for review'} onPress={submit} loading={busy} disabled={uploading !== ''} style={{ marginTop: 16 }} />
           <Text style={styles.small}>By sending this you confirm the details are true. False details can lead to a removed account.</Text>
@@ -308,4 +369,16 @@ const createStyles = (colors) =>
     },
     uploadText: { marginLeft: 8, fontSize: 13, color: colors.text, fontWeight: '600', flex: 1 },
     small: { fontSize: 11, color: colors.muted, lineHeight: 16, marginTop: 10, marginBottom: 20 },
+    previewWrap: {
+      backgroundColor: colors.card,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 10,
+      marginBottom: 10,
+    },
+    preview: { width: '100%', height: 190, borderRadius: radius.sm, backgroundColor: colors.soft },
+    previewNote: { fontSize: 11, color: colors.muted, lineHeight: 16, marginTop: 8 },
+    thumbRow: { flexDirection: 'row', marginTop: 10 },
+    thumb: { width: 52, height: 52, borderRadius: radius.sm, marginRight: 8, backgroundColor: colors.soft },
   });

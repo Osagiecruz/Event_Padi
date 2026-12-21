@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { auth } from '../lib/firebase';
-import { authErrorMessage, ensureUserProfile } from '../lib/api';
+import { authErrorMessage, clearSignupRole, ensureUserProfile, setSignupRole } from '../lib/api';
 import { Screen, Field, Button, Notice, Brand } from '../components/ui';
 import { useColors } from '../context/ThemeContext';
 import { radius, shadow } from '../theme';
@@ -38,6 +38,7 @@ export default function SignupPage() {
     if (form.password !== form.confirm) return setError('Passwords do not match.');
 
     setLoading(true);
+    setSignupRole(role);
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, form.password);
       const displayName = `${firstName} ${lastName}`;
@@ -49,7 +50,12 @@ export default function SignupPage() {
         router.replace('/home');
       }
     } catch (e) {
-      setError(authErrorMessage(e));
+      if (String(e?.code || '').startsWith('auth/')) {
+        clearSignupRole();
+        setError(authErrorMessage(e));
+      } else {
+        setError('Your account was created, but we could not save your profile. Check your connection and try again.');
+      }
     } finally {
       setLoading(false);
     }

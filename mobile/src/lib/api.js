@@ -48,13 +48,28 @@ export const EVENT_STATUS_LABEL = {
 
 /* ---------------- Users ---------------- */
 
+// The role picked on the sign-up screen. AuthProvider also calls
+// ensureUserProfile when auth state changes, so this makes sure the sign-up
+// role is not replaced by the default "attendee" role.
+let pendingSignupRole = '';
+
+export function setSignupRole(role) {
+  pendingSignupRole = role === 'organizer' ? 'organizer' : 'attendee';
+}
+
+export function clearSignupRole() {
+  pendingSignupRole = '';
+}
+
 export async function ensureUserProfile(user, role = 'attendee') {
   if (!user) return;
   const ref = doc(db, 'users', user.uid);
   const snap = await getDoc(ref);
   if (!snap.exists()) {
+    const wanted = pendingSignupRole || role;
+    pendingSignupRole = '';
     const fallbackName = user.email ? user.email.split('@')[0] : 'EventPadi user';
-    const organizer = role === 'organizer';
+    const organizer = wanted === 'organizer';
     await setDoc(ref, {
       displayName: user.displayName || fallbackName,
       email: user.email || '',
@@ -69,6 +84,13 @@ export async function ensureUserProfile(user, role = 'attendee') {
       joinedGroupIds: [],
       createdAt: serverTimestamp(),
     });
+  } else if (pendingSignupRole) {
+    // The profile was made with the default role before sign-up finished.
+    const wanted = pendingSignupRole;
+    pendingSignupRole = '';
+    if (wanted === 'organizer' && snap.data()?.role === 'attendee') {
+      await updateDoc(ref, { role: 'organizer', organizerStatus: 'unverified' });
+    }
   }
 }
 

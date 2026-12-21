@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, Mail, Lock, User, PartyPopper, Megaphone } from 'lucide-react';
 import { createUserWithEmailAndPassword, updateProfile, signInWithPopup } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
-import { authErrorMessage, ensureUserProfile } from '../lib/api';
+import { authErrorMessage, clearSignupRole, ensureUserProfile, setSignupRole } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { Brand, Notice } from './ui';
 
@@ -24,9 +24,12 @@ export default function Signup() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // Stops the redirect below from sending a new organizer to the home feed
+  // before the role is saved and the verify page opens.
+  const submitting = useRef(false);
 
   useEffect(() => {
-    if (user) navigate(redirectTo, { replace: true });
+    if (user && !submitting.current) navigate(redirectTo, { replace: true });
   }, [user, navigate, redirectTo]);
 
   const handleChange = (e) => {
@@ -49,6 +52,8 @@ export default function Signup() {
     if (formData.password !== formData.confirmPassword) return setError('Passwords do not match.');
 
     setLoading(true);
+    submitting.current = true;
+    setSignupRole(role);
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, formData.password);
       await updateProfile(cred.user, { displayName: `${firstName} ${lastName}` });
@@ -59,7 +64,13 @@ export default function Signup() {
         navigate(redirectTo, { replace: true });
       }
     } catch (err) {
-      setError(authErrorMessage(err));
+      if (String(err?.code || '').startsWith('auth/')) {
+        clearSignupRole();
+        submitting.current = false;
+        setError(authErrorMessage(err));
+      } else {
+        setError('Your account was created, but we could not save your profile. Check your connection and try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -68,6 +79,8 @@ export default function Signup() {
   const handleGoogle = async () => {
     setError('');
     setLoading(true);
+    submitting.current = true;
+    setSignupRole(role);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       await ensureUserProfile(cred.user, role);
@@ -77,11 +90,17 @@ export default function Signup() {
         navigate(redirectTo, { replace: true });
       }
     } catch (err) {
-      setError(
-        err?.code === 'auth/operation-not-allowed'
-          ? 'Google sign-in is not enabled for this project yet. Please use email and password.'
-          : authErrorMessage(err)
-      );
+      if (String(err?.code || '').startsWith('auth/')) {
+        clearSignupRole();
+        submitting.current = false;
+        setError(
+          err?.code === 'auth/operation-not-allowed'
+            ? 'Google sign-in is not enabled for this project yet. Please use email and password.'
+            : authErrorMessage(err)
+        );
+      } else {
+        setError('Your account was created, but we could not save your profile. Check your connection and try again.');
+      }
     } finally {
       setLoading(false);
     }

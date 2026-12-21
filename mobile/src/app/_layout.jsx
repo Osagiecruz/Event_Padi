@@ -21,7 +21,8 @@ function RootNavigator() {
 
     if (!user && !onPublicRoute) {
       router.replace('/login');
-    } else if (user && (first === 'login' || first === 'signup')) {
+    } else if (user && first === 'login') {
+      // Sign-up sends the user to the right page after the profile is saved.
       router.replace('/home');
     }
   }, [user, initializing, segments, router]);

@@ -10,17 +10,13 @@ import {
   parsePrivateRef,
 } from '../server/biometrics.js';
 
+// Extra files (wasm, OCR worker, face models) are included from vercel.json.
 export const config = {
   maxDuration: 60,
-  includeFiles: [
-    'node_modules/@tensorflow/tfjs-backend-wasm/dist/*.wasm',
-    'node_modules/tesseract.js-core/*',
-    'node_modules/tesseract.js/src/worker-script/node/*',
-  ],
 };
 
-const MAX_MATCH_DISTANCE = 0.5;
-const MAX_SELFIE_DISTANCE = 0.5;
+const MAX_MATCH_DISTANCE = 0.55;
+const MAX_SELFIE_DISTANCE = 0.6;
 
 // Checks the ID number, the ID document, the liveness photos and the face
 // match before an organizer can send their account for review.

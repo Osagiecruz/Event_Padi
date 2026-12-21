@@ -28,6 +28,7 @@ export default function OrganizerVerify() {
   const [livenessUrls, setLivenessUrls] = useState([]);
   const [livenessPreviews, setLivenessPreviews] = useState([]);
   const [showLiveness, setShowLiveness] = useState(false);
+  const [idPreview, setIdPreview] = useState('');
 
   useEffect(() => {
     if (profile) {
@@ -57,6 +58,10 @@ export default function OrganizerVerify() {
         ...p,
         [kind === 'id' ? 'idDocumentUrl' : 'eventEvidenceUrl']: ref,
       }));
+      if (kind === 'id') {
+        if (idPreview) URL.revokeObjectURL(idPreview);
+        setIdPreview(URL.createObjectURL(file));
+      }
     } catch (err) {
       setError(err?.message || 'Could not upload the file. JPG and PNG photos up to 10 MB work best.');
     } finally {
@@ -131,8 +136,12 @@ export default function OrganizerVerify() {
       });
       clearLiveness();
       navigate('/profile');
-    } catch {
-      setError('Your details passed the check, but we could not send them. Please try again.');
+    } catch (err) {
+      setError(
+        err?.code === 'permission-denied'
+          ? 'We could not save your details because the request was refused. Make sure the latest Firestore rules are published, then try again.'
+          : 'Your details passed the check, but we could not send them. Please try again.'
+      );
     } finally {
       setBusy(false);
     }
@@ -229,10 +238,16 @@ export default function OrganizerVerify() {
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 className="hidden"
-                onChange={(e) => upload('id', e.target.files?.[0])}
+                onChange={(e) => { upload('id', e.target.files?.[0]); e.target.value = ''; }}
               />
             </label>
-            <p className="text-xs text-gray-500 mt-1.5">Use a clear photo of the front. All four corners and your face must show.</p>
+            <p className="text-xs text-gray-500 mt-1.5">Use a clear JPG or PNG photo up to 10 MB. Blurry photos are not accepted. All four corners and your face must show.</p>
+            {idPreview ? (
+              <div className="mt-3 rounded-xl border border-gray-200 bg-gray-50 p-3">
+                <img src={idPreview} alt="Uploaded ID document" className="w-full max-h-56 object-contain rounded-lg bg-white" />
+                <p className="text-xs text-gray-500 mt-2">Check this photo. All four corners, your face and the ID number must be clear. Choose another photo above to change it.</p>
+              </div>
+            ) : null}
           </div>
 
           <h2 className="text-lg font-bold text-gray-900 pt-2">2. About your events</h2>
@@ -256,7 +271,7 @@ export default function OrganizerVerify() {
                 type="file"
                 accept="image/*,application/pdf"
                 className="hidden"
-                onChange={(e) => upload('evidence', e.target.files?.[0])}
+                onChange={(e) => { upload('evidence', e.target.files?.[0]); e.target.value = ''; }}
               />
             </label>
           </div>

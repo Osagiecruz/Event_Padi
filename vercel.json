@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/verify-organizer.js": {
+      "maxDuration": 60,
+      "includeFiles": "{node_modules/@tensorflow/tfjs-backend-wasm/dist/*.wasm,node_modules/@vladmandic/face-api/dist/**,node_modules/tesseract.js-core/**,node_modules/tesseract.js/src/worker-script/node/**}"
+    }
+  }
+}
