@@ -91,8 +91,8 @@ export default async function handler(req, res) {
     }
 
     const selfieFaces = [];
-    for (const buffer of selfieBuffers) {
-      const found = await faceFromSelfie(buffer);
+    for (let i = 0; i < selfieBuffers.length; i += 1) {
+      const found = await faceFromSelfie(selfieBuffers[i], i);
       if (found.error) errors.push(found.error);
       else selfieFaces.push(found.face);
     }

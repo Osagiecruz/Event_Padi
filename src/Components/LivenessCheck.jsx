@@ -3,8 +3,8 @@ import { Camera, Check, RotateCcw, X } from 'lucide-react';
 
 const STEPS = [
   { title: 'Look straight at the camera', tip: 'Keep your whole face inside the frame.' },
-  { title: 'Turn your head to the left', tip: 'Turn slowly, then hold still.' },
-  { title: 'Turn your head to the right', tip: 'Turn slowly, then hold still.' },
+  { title: 'Turn your head a little to the left', tip: 'Do not turn to a full side view. Keep your face in the frame.' },
+  { title: 'Turn your head a little to the right', tip: 'Do not turn to a full side view. Keep your face in the frame.' },
 ];
 
 // Asks for three live camera photos. The photos are taken here, so the user

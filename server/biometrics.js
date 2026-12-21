@@ -144,30 +144,58 @@ async function loadModels() {
   return modelsPromise;
 }
 
-async function tensorFromImage(buffer) {
-  const { data, info } = await sharp(buffer)
+async function tensorFromImage(buffer, { maxSide = 700, normalise = false } = {}) {
+  let image = sharp(buffer)
     .rotate()
-    .resize({ width: 700, height: 700, fit: 'inside', withoutEnlargement: true })
-    .removeAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
+    .resize({ width: maxSide, height: maxSide, fit: 'inside', withoutEnlargement: true })
+    .removeAlpha();
+  // Stretch the contrast. Warm or dim light hides the face from the detector.
+  if (normalise) image = image.normalise();
+  const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
   const faceapi = await getFaceApi();
   return faceapi.tf.tensor3d(new Uint8Array(data), [info.height, info.width, 3]);
 }
 
+// Several passes. The first pass is strict. Later passes use a larger copy,
+// more contrast and a lower score so dim or turned faces are still found.
+const DETECT_PASSES = [
+  { inputSize: 608, threshold: 0.3, maxSide: 700, normalise: false },
+  { inputSize: 800, threshold: 0.18, maxSide: 1000, normalise: true },
+  { inputSize: 416, threshold: 0.15, maxSide: 1000, normalise: true },
+];
+
 async function detectFaces(buffer) {
   const faceapi = await loadModels();
-  const tensor = await tensorFromImage(buffer);
-  try {
-    const options = new faceapi.TinyFaceDetectorOptions({ inputSize: 608, scoreThreshold: 0.3 });
-    const list = await faceapi
-      .detectAllFaces(tensor, options)
-      .withFaceLandmarks()
-      .withFaceDescriptors();
-    return list.sort((a, b) => b.detection.box.width - a.detection.box.width);
-  } finally {
-    tensor.dispose();
+  let best = null;
+  let bestScore = 0;
+  for (let i = 0; i < DETECT_PASSES.length; i += 1) {
+    const pass = DETECT_PASSES[i];
+    const tensor = await tensorFromImage(buffer, { maxSide: pass.maxSide, normalise: pass.normalise });
+    let list;
+    try {
+      const options = new faceapi.TinyFaceDetectorOptions({
+        inputSize: pass.inputSize,
+        scoreThreshold: pass.threshold,
+      });
+      list = await faceapi
+        .detectAllFaces(tensor, options)
+        .withFaceLandmarks()
+        .withFaceDescriptors();
+    } finally {
+      tensor.dispose();
+    }
+    if (!list.length) continue;
+    const top = Math.max(...list.map((f) => f.detection.score));
+    if (!best || top > bestScore) {
+      best = list;
+      bestScore = top;
+    }
+    // A confident face on the strict pass is enough. A weak hit is checked
+    // again by the other passes so a wrong face does not win.
+    if (i === 0 && top >= 0.4) break;
   }
+  if (!best) return [];
+  return best.sort((a, b) => b.detection.box.width - a.detection.box.width);
 }
 
 export async function faceFromId(buffer) {
@@ -177,10 +205,18 @@ export async function faceFromId(buffer) {
   return list[0];
 }
 
-export async function faceFromSelfie(buffer) {
+export async function faceFromSelfie(buffer, index = 0) {
+  const label = `liveness photo ${index + 1} of 3`;
   const list = await detectFaces(buffer);
-  if (list.length > 1) return { error: 'Only one person should be in the liveness photos.' };
-  if (!list.length) return { error: 'We could not see a face in a liveness photo. Retake it in good light.' };
+  // Only a strong match counts as a second person. Weak extra hits in dim
+  // light are noise.
+  const strong = list.filter((f) => f.detection.score >= 0.4);
+  if (strong.length > 1) {
+    return { error: `Only one person should be in ${label}.` };
+  }
+  if (!list.length) {
+    return { error: `We could not see your face in ${label}. Keep your face in the frame and try again.` };
+  }
   return { face: list[0] };
 }
 

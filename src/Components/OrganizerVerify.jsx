@@ -278,7 +278,7 @@ export default function OrganizerVerify() {
 
           <h2 className="text-lg font-bold text-gray-900 pt-2">3. Liveness check</h2>
           <p className="text-sm text-gray-600">
-            Take 3 live photos with your front camera. Look straight, turn left, then turn right. We check that the same person is on your ID photo.
+            Take 3 live photos with your front camera. Look straight, then turn your head a little to the left, then a little to the right. Do not turn to a full side view. Keep your whole face in the frame. We check that the same person is on your ID photo.
           </p>
           {livenessUrls.length === 3 ? (
             <div className="border border-emerald-200 bg-emerald-50 rounded-xl p-4">

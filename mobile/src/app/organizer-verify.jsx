@@ -91,8 +91,8 @@ export default function OrganizerVerifyScreen() {
 
   const LIVENESS_STEPS = [
     'Look straight at the camera',
-    'Turn your head to the left',
-    'Turn your head to the right',
+    'Turn your head a little to the left',
+    'Turn your head a little to the right',
   ];
 
   const takeLivenessPhoto = async () => {
@@ -302,7 +302,7 @@ export default function OrganizerVerifyScreen() {
 
           <Text style={styles.section}>3. Liveness check</Text>
           <Text style={styles.infoText}>
-            Take 3 live photos with your front camera. Look straight, turn left, then turn right. We compare them with your ID photo.
+            Take 3 live photos with your front camera. Look straight, then turn your head a little to the left, then a little to the right. Do not turn to a full side view. Keep your whole face in the frame.
           </Text>
           {livenessUrls.length === 3 ? (
             <View style={styles.infoCard}>
