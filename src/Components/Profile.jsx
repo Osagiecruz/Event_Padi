@@ -6,7 +6,7 @@ import {
   subscribeEvents, subscribeGroups, toggleListField, leaveGroup, EVENT_STATUS_LABEL, ORGANIZER_STATUS_LABEL,
 } from '../lib/api';
 import { uploadEventMedia } from '../lib/upload';
-import { coverFor } from '../lib/catalog';
+import { coverFor, INTERESTS } from '../lib/catalog';
 import { Avatar, Field, Notice } from './ui';
 import EventCard from './EventCard';
 
@@ -16,7 +16,7 @@ export default function Profile() {
   const [events, setEvents] = useState([]);
   const [groups, setGroups] = useState([]);
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({ displayName: '', city: '', bio: '' });
+  const [form, setForm] = useState({ displayName: '', city: '', bio: '', interests: [] });
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState({ type: 'success', message: '' });
@@ -39,6 +39,7 @@ export default function Profile() {
       displayName: profile?.displayName || displayName || '',
       city: profile?.city || '',
       bio: profile?.bio || '',
+      interests: profile?.interests || [],
     });
     setNotice({ type: 'success', message: '' });
     setEditing(true);
@@ -55,6 +56,7 @@ export default function Profile() {
         displayName: form.displayName.trim(),
         city: form.city.trim(),
         bio: form.bio.trim(),
+        interests: form.interests,
       });
       setEditing(false);
       setNotice({ type: 'success', message: 'Profile updated.' });
@@ -184,6 +186,20 @@ export default function Profile() {
               </p>
             ) : null}
             {profile?.bio ? <p className="text-sm text-gray-700 mt-3 leading-relaxed">{profile.bio}</p> : null}
+            {profile?.interests?.length ? (
+              <div className="flex flex-wrap gap-1.5 mt-3">
+                {profile.interests.slice(0, 6).map((name) => (
+                  <span key={name} className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-purple-50 text-purple-700">
+                    {name}
+                  </span>
+                ))}
+                {profile.interests.length > 6 ? (
+                  <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-purple-50 text-purple-700">
+                    +{profile.interests.length - 6} more
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
             <button
               type="button"
               onClick={() => photoInputRef.current?.click()}
@@ -251,6 +267,39 @@ export default function Profile() {
                 className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 resize-none"
               />
             </label>
+            <div className="sm:col-span-2">
+              <p className="text-sm font-medium text-gray-700 mb-1">Your interests and hobbies</p>
+              <p className="text-xs text-gray-500 mb-2">
+                Pick what you enjoy. Events that match show first in your feed. You can still browse all other events.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {INTERESTS.map((item) => {
+                  const active = form.interests.includes(item.name);
+                  return (
+                    <button
+                      key={item.name}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        setForm((p) => ({
+                          ...p,
+                          interests: p.interests.includes(item.name)
+                            ? p.interests.filter((n) => n !== item.name)
+                            : [...p.interests, item.name],
+                        }))
+                      }
+                      className={`px-3 py-2 rounded-full text-xs font-semibold border transition-colors ${
+                        active
+                          ? 'border-purple-600 bg-purple-600 text-white'
+                          : 'border-gray-200 bg-white text-gray-700 hover:border-purple-300'
+                      }`}
+                    >
+                      {item.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div className="sm:col-span-2 flex gap-3">
               <button
                 type="submit"

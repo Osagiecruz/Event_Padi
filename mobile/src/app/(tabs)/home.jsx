@@ -1,15 +1,147 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Pressable, Image } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, TouchableOpacity, StyleSheet, ScrollView, Pressable, Image, Animated, Easing } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Avatar, SectionHeader, Loading, EmptyState } from '../../components/ui';
+import { Text } from '../../components/Type';
 import EventCard from '../../components/EventCard';
 import MediaCarousel from '../../components/MediaCarousel';
 import { radius, shadow, CATEGORY_COLORS } from '../../theme';
 import { useColors } from '../../context/ThemeContext';
 import { subscribeEvents, subscribeGroups, toggleListField, eventLocation } from '../../lib/api';
-import { CATEGORIES, coverFor } from '../../lib/catalog';
+import { CATEGORIES, SEED_SLIDES, coverFor, eventInterestScore, sortByInterests } from '../../lib/catalog';
+import { formatDate, formatPrice } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
+
+const HERO_WAIT = 6500;
+const HERO_FADE = 1100;
+
+function PhotoHero({ slides, onPress, colors, styles }) {
+  const count = slides.length;
+  const [index, setIndex] = useState(0);
+  const key = slides.map((s) => s.url).join('|');
+  const animRef = useRef({ key: '', values: [] });
+
+  if (animRef.current.key !== key) {
+    animRef.current = {
+      key,
+      values: slides.map((_, i) => new Animated.Value(i === 0 ? 1 : 0)),
+    };
+  }
+  const values = animRef.current.values;
+  const current = slides[index] || slides[0];
+
+  useEffect(() => {
+    setIndex(0);
+  }, [key]);
+
+  useEffect(() => {
+    if (count < 2) return undefined;
+    const timer = setTimeout(() => setIndex((i) => (i + 1) % count), HERO_WAIT);
+    return () => clearTimeout(timer);
+  }, [index, count, key]);
+
+  useEffect(() => {
+    Animated.parallel(
+      values.map((value, i) =>
+        Animated.timing(value, {
+          toValue: i === index ? 1 : 0,
+          duration: HERO_FADE,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        })
+      )
+    ).start();
+  }, [index, values]);
+
+  if (!current) return null;
+  const color = CATEGORY_COLORS[current.category] || colors.primary;
+  const date = current.dateISO ? new Date(current.dateISO) : null;
+  const dateText =
+    date && !Number.isNaN(date.getTime())
+      ? formatDate(current.dateISO, { weekday: 'short', day: 'numeric', month: 'short' })
+      : '';
+
+  return (
+    <Pressable
+      activeOpacity={0.92}
+      onPress={() => current.eventId && onPress(current.eventId)}
+      style={styles.heroCard}
+    >
+      <View style={styles.heroMedia}>
+        {slides.map((slide, i) => (
+          <Animated.View
+            key={`${slide.url}-${i}`}
+            style={[StyleSheet.absoluteFill, { opacity: values[i] || 0 }]}
+          >
+            <Image source={{ uri: slide.url }} style={styles.heroImage} resizeMode="contain" />
+          </Animated.View>
+        ))}
+        {count > 1 ? (
+          <View style={styles.heroDots} pointerEvents="none">
+            {slides.map((slide, i) => (
+              <View
+                key={`hero-dot-${slide.id}-${i}`}
+                style={[styles.heroDot, i === index && styles.heroDotActive]}
+              />
+            ))}
+          </View>
+        ) : null}
+        <View style={styles.heroCounter}>
+          <Ionicons name="images-outline" size={12} color="#fff" />
+          <Text style={styles.heroCounterText}>
+            {index + 1}/{count}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.heroBody}>
+        <View style={styles.heroBadgeRow}>
+          <View style={[styles.heroBadge, { backgroundColor: `${color}22` }]}>
+            <View style={[styles.heroBadgeDot, { backgroundColor: color }]} />
+            <Text style={[styles.heroBadgeText, { color }]}>{current.category || 'Event'}</Text>
+          </View>
+          {current.price !== undefined && current.price !== null ? (
+            <Text style={styles.heroPrice}>{formatPrice(current.price)}</Text>
+          ) : null}
+        </View>
+        <Text style={styles.heroTitle} numberOfLines={2}>
+          {current.title}
+        </Text>
+        {current.location ? (
+          <View style={styles.heroMetaRow}>
+            <Ionicons name="location-outline" size={14} color={colors.muted} />
+            <Text style={styles.heroMeta} numberOfLines={1}>
+              {current.location}
+            </Text>
+          </View>
+        ) : null}
+        <View style={styles.heroFoot}>
+          <View style={styles.heroDateRow}>
+            <Ionicons name="calendar-outline" size={14} color={colors.primary} />
+            <Text style={styles.heroDate} numberOfLines={1}>
+              {dateText || 'Coming soon'}
+            </Text>
+          </View>
+          <View style={styles.heroCta}>
+            <Text style={styles.heroCtaText}>View details</Text>
+            <Ionicons name="arrow-forward" size={14} color="#fff" />
+          </View>
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+function Stat({ icon, value, label, colors, styles }) {
+  return (
+    <View style={styles.statBox}>
+      <Ionicons name={icon} size={15} color={colors.primary} />
+      <Text style={styles.statValue}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+}
 
 export default function HomeScreen() {
   const colors = useColors();
@@ -34,25 +166,85 @@ export default function HomeScreen() {
 
   const favorites = profile?.favoriteEventIds || [];
   const joinedGroups = profile?.joinedGroupIds || [];
+  const interests = useMemo(() => profile?.interests || [], [profile?.interests]);
   const firstName = (displayName || 'there').split(' ')[0];
-  const upcoming = events.slice(0, 6);
   const myGroups = groups.filter((g) => joinedGroups.includes(g.id));
 
-  const heroSlides = useMemo(() => {
-    const picked = events.filter((e) => e.coverImage || (e.media && e.media.length)).slice(0, 4);
-    return picked.map((e) => {
-      const media = (e.media || []).filter((m) => m && (m.url || m.uri));
-      const first = media[0] || { type: 'image', url: e.coverImage || coverFor(e.category) };
-      return {
-        ...first,
-        id: e.id,
-        eventId: e.id,
-        badge: e.category,
-        title: e.title,
-        subtitle: eventLocation(e),
-      };
+  // Events that match the interests picked at sign-up come first.
+  const ranked = useMemo(() => sortByInterests(events, interests), [events, interests]);
+  const matched = useMemo(
+    () => (interests.length ? ranked.filter((e) => eventInterestScore(e, interests) > 0) : []),
+    [ranked, interests]
+  );
+  const recommended = useMemo(() => matched.slice(0, 4), [matched]);
+  const moreEvents = useMemo(() => {
+    const picked = new Set(recommended.map((e) => e.id));
+    return ranked.filter((e) => !picked.has(e.id)).slice(0, 6);
+  }, [ranked, recommended]);
+
+  const cityCount = useMemo(
+    () => new Set(events.map((e) => e.city).filter(Boolean)).size,
+    [events]
+  );
+
+  // Top photo carousel: every slide is a photo from an event. Each photo sits
+  // in a dark box with its own details panel below, so text stays inside.
+  const photoSlides = useMemo(() => {
+    const slides = [];
+    ranked.forEach((event) => {
+      const images = (event.media || []).filter(
+        (m) => m && m.type === 'image' && (m.url || m.uri)
+      );
+      const urls = images.length
+        ? images.map((m) => m.url || m.uri)
+        : [event.coverImage || coverFor(event.category)];
+      urls.slice(0, 2).forEach((url, i) => {
+        if (slides.length >= 5 || !url) return;
+        if (slides.some((s) => s.url === url)) return;
+        slides.push({
+          id: `${event.id}-photo-${i}`,
+          url,
+          eventId: event.id,
+          category: event.category,
+          title: event.title,
+          location: eventLocation(event),
+          dateISO: event.dateISO,
+          price: event.price,
+        });
+      });
     });
-  }, [events]);
+    if (slides.length) return slides;
+    return SEED_SLIDES.filter((s) => s.type === 'image').map((s) => ({
+      ...s,
+      location: s.subtitle,
+    }));
+  }, [ranked]);
+
+  // Mid-page video carousel: real event videos, with welcome videos as fallback.
+  const videoSlides = useMemo(() => {
+    const slides = [];
+    ranked.forEach((event) => {
+      (event.media || []).forEach((m) => {
+        if (slides.length >= 4 || !m || m.type !== 'video') return;
+        const url = m.url || m.uri;
+        if (!url || slides.some((s) => s.url === url)) return;
+        slides.push({
+          id: `${event.id}-video-${slides.length}`,
+          type: 'video',
+          url,
+          eventId: event.id,
+          badge: event.category,
+          title: event.title,
+          subtitle: eventLocation(event),
+        });
+      });
+    });
+    if (slides.length) return slides;
+    return SEED_SLIDES.filter((s) => s.type === 'video').map((s) => ({
+      ...s,
+      subtitle: s.subtitle || '',
+    }));
+  }, [ranked]);
 
   const toggleFavorite = async (event) => {
     if (!user) return;
@@ -70,11 +262,12 @@ export default function HomeScreen() {
     <Screen style={{ paddingBottom: 12 }}>
       <View style={styles.topRow}>
         <View style={{ flex: 1 }}>
+          <Text style={styles.helloSmall}>Good to see you</Text>
           <Text style={styles.hello}>Hello, {firstName}</Text>
           <Text style={styles.subhello}>What do you want to experience today?</Text>
         </View>
         <TouchableOpacity onPress={() => router.push('/profile')} hitSlop={8}>
-          <Avatar name={displayName || 'U'} uri={profile?.photoURL} size={42} />
+          <Avatar name={displayName || 'U'} uri={profile?.photoURL} size={46} />
         </TouchableOpacity>
       </View>
 
@@ -84,20 +277,19 @@ export default function HomeScreen() {
         <Ionicons name="options-outline" size={18} color={colors.primary} />
       </Pressable>
 
-      {heroSlides.length > 0 ? (
-        <View style={{ marginTop: 16 }}>
-          <MediaCarousel
-            slides={heroSlides}
-            height={196}
-            onPressSlide={(slide) => slide?.eventId && router.push(`/event/${slide.eventId}`)}
-          />
-        </View>
-      ) : null}
+      <View style={{ marginTop: 16 }}>
+        <PhotoHero
+          slides={photoSlides}
+          colors={colors}
+          styles={styles}
+          onPress={(id) => router.push(`/event/${id}`)}
+        />
+      </View>
 
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={{ marginTop: 16, marginBottom: 6 }}
+        style={{ marginTop: 18, marginBottom: 4 }}
       >
         {CATEGORIES.filter((c) => c.name !== 'All').map((cat) => {
           const color = CATEGORY_COLORS[cat.name] || colors.primary;
@@ -118,23 +310,126 @@ export default function HomeScreen() {
         })}
       </ScrollView>
 
-      <SectionHeader title="Upcoming events" actionLabel="See all" onAction={() => router.push('/discover')} />
-      {upcoming.length === 0 ? (
-        <EmptyState icon="calendar-outline" title="No events yet" message="Create the first event in your area." />
+      <View style={styles.statsRow}>
+        <Stat icon="calendar-outline" value={events.length} label="Upcoming" colors={colors} styles={styles} />
+        <Stat icon="location-outline" value={cityCount} label="Cities" colors={colors} styles={styles} />
+        <Stat icon="people-outline" value={groups.length} label="Groups" colors={colors} styles={styles} />
+      </View>
+
+      {!interests.length ? (
+        <TouchableOpacity style={styles.tuneCard} activeOpacity={0.9} onPress={() => router.push('/profile')}>
+          <View style={styles.tuneIcon}>
+            <Ionicons name="sparkles-outline" size={18} color={colors.primary} />
+          </View>
+          <View style={{ flex: 1, marginLeft: 10 }}>
+            <Text style={styles.tuneTitle}>Make this feed yours</Text>
+            <Text style={styles.tuneText}>Pick your interests and hobbies. Matching events will show first.</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.primary} />
+        </TouchableOpacity>
+      ) : null}
+
+      {interests.length && recommended.length ? (
+        <>
+          <SectionHeader
+            title="Recommended for you"
+            actionLabel="See all"
+            onAction={() => router.push('/discover')}
+          />
+          <Text style={styles.sectionHint}>
+            Based on your interests: {interests.slice(0, 3).join(', ')}
+            {interests.length > 3 ? ` +${interests.length - 3} more` : ''}
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginHorizontal: -18 }}
+            contentContainerStyle={{ paddingHorizontal: 18 }}
+          >
+            {recommended.map((event) => (
+              <EventCard
+                key={event.id}
+                event={event}
+                compact
+                isFavorite={favorites.includes(event.id)}
+                onToggleFavorite={() => toggleFavorite(event)}
+                onPress={() => router.push(`/event/${event.id}`)}
+              />
+            ))}
+          </ScrollView>
+        </>
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -18 }} contentContainerStyle={{ paddingHorizontal: 18 }}>
-          {upcoming.map((event) => (
-            <EventCard
-              key={event.id}
-              event={event}
-              compact
-              isFavorite={favorites.includes(event.id)}
-              onToggleFavorite={() => toggleFavorite(event)}
-              onPress={() => router.push(`/event/${event.id}`)}
-            />
-          ))}
-        </ScrollView>
+        <>
+          <SectionHeader
+            title="Upcoming events"
+            actionLabel="See all"
+            onAction={() => router.push('/discover')}
+          />
+          {ranked.length === 0 ? (
+            <EmptyState icon="calendar-outline" title="No events yet" message="Create the first event in your area." />
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginHorizontal: -18 }}
+              contentContainerStyle={{ paddingHorizontal: 18 }}
+            >
+              {ranked.slice(0, 6).map((event) => (
+                <EventCard
+                  key={event.id}
+                  event={event}
+                  compact
+                  isFavorite={favorites.includes(event.id)}
+                  onToggleFavorite={() => toggleFavorite(event)}
+                  onPress={() => router.push(`/event/${event.id}`)}
+                />
+              ))}
+            </ScrollView>
+          )}
+        </>
       )}
+
+      <View style={{ marginTop: 22 }}>
+        <SectionHeader
+          title="Videos from events"
+          actionLabel="Browse"
+          onAction={() => router.push('/discover')}
+        />
+        <Text style={styles.sectionHint}>See the vibe before you go. Tap a video to open the event.</Text>
+        <MediaCarousel
+          slides={videoSlides}
+          height={214}
+          onPressSlide={(slide) => slide?.eventId && router.push(`/event/${slide.eventId}`)}
+        />
+      </View>
+
+      {interests.length && recommended.length && moreEvents.length ? (
+        <>
+          <SectionHeader
+            title="More to explore"
+            actionLabel="See all"
+            onAction={() => router.push('/discover')}
+          />
+          <Text style={styles.sectionHint}>Other events people are checking out this week.</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginHorizontal: -18 }}
+            contentContainerStyle={{ paddingHorizontal: 18 }}
+          >
+            {moreEvents.map((event) => (
+              <EventCard
+                key={event.id}
+                event={event}
+                compact
+                isFavorite={favorites.includes(event.id)}
+                onToggleFavorite={() => toggleFavorite(event)}
+                onPress={() => router.push(`/event/${event.id}`)}
+              />
+            ))}
+          </ScrollView>
+        </>
+      ) : null}
 
       {myGroups.length > 0 ? (
         <>
@@ -189,73 +484,188 @@ export default function HomeScreen() {
 
 const createStyles = (colors) =>
   StyleSheet.create({
-  topRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6, marginBottom: 16 },
-  hello: { fontSize: 24, fontWeight: '800', color: colors.text },
-  subhello: { fontSize: 13, color: colors.muted, marginTop: 4 },
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadow,
-  },
-  cat: { alignItems: 'center', marginRight: 14, width: 66 },
-  catIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    overflow: 'hidden',
-    marginBottom: 6,
-    borderWidth: 1.5,
-    backgroundColor: colors.soft,
-  },
-  catShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(12,10,30,0.18)' },
-  catText: { fontSize: 12, fontWeight: '600', color: colors.text },
-  groupRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-    padding: 10,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  groupCover: { width: 46, height: 46, borderRadius: 12, backgroundColor: colors.soft },
-  groupName: { fontSize: 14, fontWeight: '700', color: colors.text },
-  groupSub: { fontSize: 12, color: colors.muted, marginTop: 2 },
-  promo: {
-    backgroundColor: colors.card,
-    borderRadius: radius.lg,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadow,
-  },
-  promoImg: { width: '100%', height: 110, backgroundColor: colors.soft },
-  promoBody: { padding: 16 },
-  promoTitle: { fontSize: 17, fontWeight: '800', color: colors.text },
-  promoText: { fontSize: 13, color: colors.muted, marginTop: 4, lineHeight: 19 },
-  promoBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.primary,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: radius.sm,
-    marginTop: 12,
-  },
-  cta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.primary,
-    borderRadius: radius.lg,
-    padding: 16,
-    marginTop: 18,
-  },
-});
+    topRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6, marginBottom: 16 },
+    helloSmall: { fontSize: 11, fontWeight: '700', color: colors.primary, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 2 },
+    hello: { fontSize: 26, fontWeight: '800', color: colors.text },
+    subhello: { fontSize: 13, color: colors.muted, marginTop: 4 },
+    search: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.card,
+      borderRadius: radius.md,
+      paddingHorizontal: 14,
+      paddingVertical: 13,
+      borderWidth: 1,
+      borderColor: colors.border,
+      ...shadow,
+    },
+    heroCard: {
+      backgroundColor: colors.card,
+      borderRadius: radius.lg,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: colors.border,
+      ...shadow,
+    },
+    heroMedia: {
+      height: 214,
+      backgroundColor: '#0f0b24',
+      position: 'relative',
+    },
+    heroImage: { width: '100%', height: '100%' },
+    heroDots: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 12,
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    heroDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      marginHorizontal: 3,
+      backgroundColor: 'rgba(255,255,255,0.5)',
+    },
+    heroDotActive: { width: 18, backgroundColor: '#fff' },
+    heroCounter: {
+      position: 'absolute',
+      top: 12,
+      right: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: 'rgba(0,0,0,0.55)',
+      borderRadius: radius.pill,
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+    },
+    heroCounterText: { color: '#fff', fontSize: 11, fontWeight: '700', marginLeft: 4 },
+    heroBody: { padding: 15 },
+    heroBadgeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+    heroBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      borderRadius: radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+    },
+    heroBadgeDot: { width: 6, height: 6, borderRadius: 3, marginRight: 6 },
+    heroBadgeText: { fontSize: 11, fontWeight: '700' },
+    heroPrice: { fontSize: 15, fontWeight: '800', color: colors.primary },
+    heroTitle: { fontSize: 19, fontWeight: '800', color: colors.text, lineHeight: 25 },
+    heroMetaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
+    heroMeta: { flex: 1, fontSize: 12, color: colors.muted, marginLeft: 4 },
+    heroFoot: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 12,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    heroDateRow: { flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 10 },
+    heroDate: { flex: 1, fontSize: 12, fontWeight: '600', color: colors.text, marginLeft: 5 },
+    heroCta: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.primary,
+      borderRadius: radius.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+    },
+    heroCtaText: { color: '#fff', fontSize: 12, fontWeight: '700', marginRight: 4 },
+    cat: { alignItems: 'center', marginRight: 14, width: 66 },
+    catIcon: {
+      width: 56,
+      height: 56,
+      borderRadius: 18,
+      overflow: 'hidden',
+      marginBottom: 6,
+      borderWidth: 1.5,
+      backgroundColor: colors.soft,
+    },
+    catShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(12,10,30,0.18)' },
+    catText: { fontSize: 12, fontWeight: '600', color: colors.text },
+    statsRow: { flexDirection: 'row', marginTop: 14, marginBottom: 4 },
+    tuneCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.soft,
+      borderRadius: radius.lg,
+      padding: 12,
+      marginTop: 14,
+      marginBottom: 4,
+    },
+    tuneIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: colors.card,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    tuneTitle: { fontSize: 14, fontWeight: '800', color: colors.text },
+    tuneText: { fontSize: 12, color: colors.muted, marginTop: 2, lineHeight: 16 },
+    statBox: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.card,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingVertical: 9,
+      paddingHorizontal: 10,
+      marginRight: 8,
+    },
+    statValue: { fontSize: 14, fontWeight: '800', color: colors.text, marginLeft: 5 },
+    statLabel: { fontSize: 10, color: colors.muted, marginLeft: 4, fontWeight: '600' },
+    sectionHint: { fontSize: 12, color: colors.muted, lineHeight: 17, marginTop: -6, marginBottom: 12 },
+    groupRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.card,
+      borderRadius: radius.md,
+      padding: 10,
+      marginBottom: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    groupCover: { width: 46, height: 46, borderRadius: 12, backgroundColor: colors.soft },
+    groupName: { fontSize: 14, fontWeight: '700', color: colors.text },
+    groupSub: { fontSize: 12, color: colors.muted, marginTop: 2 },
+    promo: {
+      backgroundColor: colors.card,
+      borderRadius: radius.lg,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: colors.border,
+      ...shadow,
+    },
+    promoImg: { width: '100%', height: 110, backgroundColor: colors.soft },
+    promoBody: { padding: 16 },
+    promoTitle: { fontSize: 17, fontWeight: '800', color: colors.text },
+    promoText: { fontSize: 13, color: colors.muted, marginTop: 4, lineHeight: 19 },
+    promoBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.primary,
+      alignSelf: 'flex-start',
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: radius.sm,
+      marginTop: 12,
+    },
+    cta: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.primary,
+      borderRadius: radius.lg,
+      padding: 16,
+      marginTop: 18,
+    },
+  });

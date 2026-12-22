@@ -26,7 +26,7 @@ export default function TabsLayout() {
           paddingBottom: 8,
           paddingTop: 6,
         },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600', fontFamily: 'PlusJakartaSans_600SemiBold' },
         tabBarIcon: ({ focused, color, size }) => {
           const pair = ICONS[route.name] || ['ellipse', 'ellipse-outline'];
           return <Ionicons name={focused ? pair[0] : pair[1]} size={size} color={color} />;

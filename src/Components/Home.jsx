@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Search, Users, Heart, ArrowRight, CalendarDays, MapPin } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { subscribeEvents, toggleListField, eventLocation } from '../lib/api';
-import { coverFor } from '../lib/catalog';
+import { coverFor, SEED_SLIDES, eventInterestScore, sortByInterests } from '../lib/catalog';
 import EventCard from './EventCard';
 import MediaCarousel from './MediaCarousel';
 import { PageLoader } from './ui';
@@ -38,23 +38,66 @@ export default function Home() {
   }), []);
 
   const favorites = profile?.favoriteEventIds || [];
-  const featured = events.slice(0, 3);
+  const interests = useMemo(() => profile?.interests || [], [profile?.interests]);
   const cities = new Set(events.map((e) => e.city).filter(Boolean));
-  const heroSlides = events
-    .filter((e) => e.coverImage || (e.media && e.media.length))
-    .slice(0, 4)
-    .map((e) => {
-      const media = (e.media || []).filter((m) => m && (m.url || m.uri));
-      const first = media[0] || { type: 'image', url: e.coverImage || coverFor(e.category) };
-      return {
-        ...first,
-        id: e.id,
-        eventId: e.id,
-        badge: e.category,
-        title: e.title,
-        subtitle: eventLocation(e),
-      };
+
+  // Events that match the interests picked at sign-up come first.
+  const ranked = useMemo(() => sortByInterests(events, interests), [events, interests]);
+  const matchedCount = useMemo(
+    () => (interests.length ? ranked.filter((e) => eventInterestScore(e, interests) > 0).length : 0),
+    [ranked, interests]
+  );
+  const personalized = interests.length > 0 && matchedCount > 0;
+  const featured = personalized ? ranked.slice(0, 6) : events.slice(0, 3);
+
+  // Top photo carousel: photos from events, in their own box.
+  const heroPhotos = useMemo(() => {
+    const slides = [];
+    ranked.forEach((e) => {
+      const images = (e.media || []).filter((m) => m && m.type === 'image' && (m.url || m.uri));
+      const urls = images.length
+        ? images.map((m) => m.url || m.uri)
+        : [e.coverImage || coverFor(e.category)];
+      urls.forEach((url) => {
+        if (slides.length >= 5 || !url) return;
+        if (slides.some((s) => s.url === url)) return;
+        slides.push({
+          id: `${e.id}-photo-${slides.length}`,
+          type: 'image',
+          url,
+          eventId: e.id,
+          badge: e.category,
+          title: e.title,
+          subtitle: eventLocation(e),
+        });
+      });
     });
+    if (slides.length) return slides;
+    return SEED_SLIDES.filter((s) => s.type === 'image');
+  }, [ranked]);
+
+  // Mid-page video carousel: real event videos, with welcome videos as fallback.
+  const heroVideos = useMemo(() => {
+    const slides = [];
+    ranked.forEach((e) => {
+      (e.media || []).forEach((m) => {
+        if (slides.length >= 4 || !m || m.type !== 'video') return;
+        const url = m.url || m.uri;
+        if (!url || slides.some((s) => s.url === url)) return;
+        slides.push({
+          id: `${e.id}-video-${slides.length}`,
+          type: 'video',
+          url,
+          eventId: e.id,
+          badge: e.category,
+          title: e.title,
+          subtitle: eventLocation(e),
+        });
+      });
+    });
+    if (slides.length) return slides;
+    return SEED_SLIDES.filter((s) => s.type === 'video');
+  }, [ranked]);
 
   const requireAuth = (path) => {
     if (user) navigate(path);
@@ -118,8 +161,8 @@ export default function Home() {
 
           <div className="max-w-4xl mx-auto mt-12 text-left">
             <MediaCarousel
-              slides={heroSlides}
-              height={320}
+              slides={heroPhotos}
+              height={340}
               onPressSlide={(slide) => slide?.eventId && requireAuth(`/event-details/${slide.eventId}`)}
             />
           </div>
@@ -131,8 +174,14 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-end justify-between mb-8">
             <div>
-              <h2 className="text-2xl md:text-3xl font-extrabold text-gray-900">Featured upcoming events</h2>
-              <p className="text-gray-500 mt-1 text-sm">Hand-picked events from the EventPadi community.</p>
+              <h2 className="text-2xl md:text-3xl font-extrabold text-gray-900">
+                {personalized ? 'Recommended for you' : 'Featured upcoming events'}
+              </h2>
+              <p className="text-gray-500 mt-1 text-sm">
+                {personalized
+                  ? `Picked from your interests: ${interests.slice(0, 4).join(', ')}. You can still explore every event.`
+                  : 'Hand-picked events from the EventPadi community.'}
+              </p>
             </div>
             <button
               onClick={() => requireAuth('/event-discovery')}
@@ -170,15 +219,30 @@ export default function Home() {
         </div>
       </section>
 
-      {/* How it works */}
+      {/* Videos */}
       <section className="py-14 bg-[#f8f7fc]">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="mb-8">
+            <h2 className="text-2xl md:text-3xl font-extrabold text-gray-900">Videos from events</h2>
+            <p className="text-gray-500 mt-1 text-sm">See the vibe before you go. Tap a video to open the event.</p>
+          </div>
+          <MediaCarousel
+            slides={heroVideos}
+            height={360}
+            onPressSlide={(slide) => slide?.eventId && requireAuth(`/event-details/${slide.eventId}`)}
+          />
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section className="py-14 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="text-2xl md:text-3xl font-extrabold text-center text-gray-900 mb-10">
             How EventPadi works
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {STEPS.map((step) => (
-              <div key={step.title} className="bg-white rounded-2xl p-7 shadow-sm text-center border border-gray-100">
+              <div key={step.title} className="bg-[#f8f7fc] rounded-2xl p-7 shadow-sm text-center border border-gray-100">
                 <div className="w-14 h-14 bg-purple-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
                   <step.icon className="w-7 h-7 text-purple-600" />
                 </div>

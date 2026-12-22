@@ -1,9 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Switch, Image } from 'react-native';
+import {
+  View,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  Alert,
+  Switch,
+  Image,
+} from 'react-native';
+import { Text } from '../../components/Type';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { Screen, Avatar, Button, Field, Notice, SectionHeader, EmptyState } from '../../components/ui';
+import { Screen, Avatar, Button, Field, Notice, SectionHeader, EmptyState, Chip } from '../../components/ui';
 import EventCard from '../../components/EventCard';
 import { useColors, useTheme } from '../../context/ThemeContext';
 import { radius, shadow } from '../../theme';
@@ -11,7 +20,7 @@ import {
   subscribeEvents, subscribeGroups, toggleListField, leaveGroup, EVENT_STATUS_LABEL, ORGANIZER_STATUS_LABEL,
 } from '../../lib/api';
 import { uploadEventMedia } from '../../lib/upload';
-import { coverFor } from '../../lib/catalog';
+import { coverFor, INTERESTS } from '../../lib/catalog';
 import { useAuth } from '../../context/AuthContext';
 
 export default function ProfileScreen() {
@@ -23,7 +32,7 @@ export default function ProfileScreen() {
   const [events, setEvents] = useState([]);
   const [groups, setGroups] = useState([]);
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({ displayName: '', city: '', bio: '' });
+  const [form, setForm] = useState({ displayName: '', city: '', bio: '', interests: [] });
   const [busy, setBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -54,6 +63,7 @@ export default function ProfileScreen() {
       displayName: profile?.displayName || displayName || '',
       city: profile?.city || '',
       bio: profile?.bio || '',
+      interests: profile?.interests || [],
     });
     setError('');
     setEditing(true);
@@ -68,6 +78,7 @@ export default function ProfileScreen() {
         displayName: form.displayName.trim(),
         city: form.city.trim(),
         bio: form.bio.trim(),
+        interests: form.interests,
       });
       setEditing(false);
       setNotice('Profile updated.');
@@ -175,6 +186,21 @@ export default function ProfileScreen() {
 
       {profile?.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
 
+      {profile?.interests?.length ? (
+        <View style={styles.interestRow}>
+          {profile.interests.slice(0, 6).map((name) => (
+            <View key={name} style={styles.interestPill}>
+              <Text style={styles.interestPillText}>{name}</Text>
+            </View>
+          ))}
+          {profile.interests.length > 6 ? (
+            <View style={styles.interestPill}>
+              <Text style={styles.interestPillText}>+{profile.interests.length - 6} more</Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
       <Notice type="success" message={notice && !editing ? notice : ''} onClose={() => setNotice('')} />
 
       <View style={styles.stats}>
@@ -246,6 +272,27 @@ export default function ProfileScreen() {
             onChangeText={(bio) => setForm((p) => ({ ...p, bio }))}
             multiline
           />
+          <Text style={styles.interestLabel}>Your interests and hobbies</Text>
+          <Text style={styles.interestHint}>
+            Pick what you enjoy. Events that match show first in your feed. You can still browse all other events.
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>
+            {INTERESTS.map((item) => (
+              <Chip
+                key={item.name}
+                label={item.name}
+                active={form.interests.includes(item.name)}
+                onPress={() =>
+                  setForm((p) => ({
+                    ...p,
+                    interests: p.interests.includes(item.name)
+                      ? p.interests.filter((n) => n !== item.name)
+                      : [...p.interests, item.name],
+                  }))
+                }
+              />
+            ))}
+          </View>
           <Button title="Save changes" onPress={submitEdit} loading={busy} />
           <Button title="Cancel" variant="outline" onPress={() => setEditing(false)} style={{ marginTop: 8 }} />
         </View>
@@ -391,6 +438,18 @@ const createStyles = (colors) =>
     email: { fontSize: 13, color: colors.muted, marginTop: 2 },
     city: { fontSize: 12, color: colors.muted, marginTop: 4 },
     bio: { fontSize: 14, color: colors.text, lineHeight: 20, marginBottom: 12 },
+    interestRow: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 12 },
+    interestPill: {
+      backgroundColor: colors.soft,
+      borderRadius: radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      marginRight: 6,
+      marginBottom: 6,
+    },
+    interestPillText: { fontSize: 11, fontWeight: '600', color: colors.primary },
+    interestLabel: { fontSize: 13, fontWeight: '600', color: colors.text, marginBottom: 4 },
+    interestHint: { fontSize: 12, color: colors.muted, lineHeight: 17, marginBottom: 10 },
     stats: { flexDirection: 'row', marginBottom: 16 },
     statBox: {
       flex: 1,

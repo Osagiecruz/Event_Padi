@@ -12,7 +12,7 @@ export function Brand({ light = false }) {
         <span className="absolute left-[52%] right-[30%] top-2 bottom-[52%] bg-pink-500 rounded-t-md" />
         <span className="absolute left-1 right-1 top-[62%] h-px bg-purple-200" />
       </span>
-      <span className={`text-xl font-extrabold ${light ? 'text-white' : 'text-gray-900'}`}>EventPadi</span>
+      <span className={`font-display text-xl font-extrabold tracking-tight ${light ? 'text-white' : 'text-gray-900'}`}>EventPadi</span>
     </Link>
   );
 }

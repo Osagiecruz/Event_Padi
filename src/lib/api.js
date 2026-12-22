@@ -52,13 +52,21 @@ export const EVENT_STATUS_LABEL = {
 // ensureUserProfile when auth state changes, so this makes sure the sign-up
 // role is not replaced by the default "attendee" role.
 let pendingSignupRole = '';
+let pendingSignupInterests = [];
 
 export function setSignupRole(role) {
   pendingSignupRole = role === 'organizer' ? 'organizer' : 'attendee';
 }
 
+// Interests and hobbies picked on the sign-up screen. They are saved on the
+// new profile so the home feed can put matching events first.
+export function setSignupInterests(interests) {
+  pendingSignupInterests = Array.isArray(interests) ? interests.filter(Boolean).slice(0, 20) : [];
+}
+
 export function clearSignupRole() {
   pendingSignupRole = '';
+  pendingSignupInterests = [];
 }
 
 export async function ensureUserProfile(user, role = 'attendee') {
@@ -67,7 +75,9 @@ export async function ensureUserProfile(user, role = 'attendee') {
   const snap = await getDoc(ref);
   if (!snap.exists()) {
     const wanted = pendingSignupRole || role;
+    const wantedInterests = pendingSignupInterests;
     pendingSignupRole = '';
+    pendingSignupInterests = [];
     const fallbackName = user.email ? user.email.split('@')[0] : 'EventPadi user';
     const organizer = wanted === 'organizer';
     await setDoc(ref, {
@@ -76,6 +86,7 @@ export async function ensureUserProfile(user, role = 'attendee') {
       photoURL: user.photoURL || '',
       bio: '',
       city: '',
+      interests: wantedInterests,
       role: organizer ? 'organizer' : 'attendee',
       organizerStatus: organizer ? 'unverified' : 'none',
       verification: null,
@@ -84,13 +95,19 @@ export async function ensureUserProfile(user, role = 'attendee') {
       joinedGroupIds: [],
       createdAt: serverTimestamp(),
     });
-  } else if (pendingSignupRole) {
+  } else if (pendingSignupRole || pendingSignupInterests.length) {
     // The profile was made with the default role before sign-up finished.
     const wanted = pendingSignupRole;
+    const interests = pendingSignupInterests;
     pendingSignupRole = '';
+    pendingSignupInterests = [];
+    const patch = {};
     if (wanted === 'organizer' && snap.data()?.role === 'attendee') {
-      await updateDoc(ref, { role: 'organizer', organizerStatus: 'unverified' });
+      patch.role = 'organizer';
+      patch.organizerStatus = 'unverified';
     }
+    if (interests.length) patch.interests = interests;
+    if (Object.keys(patch).length) await updateDoc(ref, patch);
   }
 }
 

@@ -1,5 +1,12 @@
 import React, { useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Pressable, Image } from 'react-native';
+import {
+  View,
+  TouchableOpacity,
+  StyleSheet,
+  Pressable,
+  Image,
+} from 'react-native';
+import { Text } from './Type';
 import { Ionicons } from '@expo/vector-icons';
 import { radius, shadow, CATEGORY_COLORS } from '../theme';
 import { useColors } from '../context/ThemeContext';

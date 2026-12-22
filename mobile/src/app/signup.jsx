@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { auth } from '../lib/firebase';
-import { authErrorMessage, clearSignupRole, ensureUserProfile, setSignupRole } from '../lib/api';
+import { authErrorMessage, clearSignupRole, ensureUserProfile, setSignupInterests, setSignupRole } from '../lib/api';
+import { INTERESTS } from '../lib/catalog';
 import { Screen, Field, Button, Notice, Brand } from '../components/ui';
+import { Text } from '../components/Type';
 import { useColors } from '../context/ThemeContext';
 import { radius, shadow } from '../theme';
 
@@ -20,11 +22,14 @@ export default function SignupPage() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '', password: '', confirm: '' });
   const [role, setRole] = useState('attendee');
+  const [interests, setInterests] = useState([]);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const set = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }));
+  const toggleInterest = (name) =>
+    setInterests((prev) => (prev.includes(name) ? prev.filter((item) => item !== name) : [...prev, name]));
 
   const handleSignup = async () => {
     setError('');
@@ -36,9 +41,11 @@ export default function SignupPage() {
     if (!/^\S+@\S+\.\S+$/.test(email)) return setError('Enter a valid email address.');
     if (form.password.length < 6) return setError('Password must be at least 6 characters.');
     if (form.password !== form.confirm) return setError('Passwords do not match.');
+    if (interests.length < 3) return setError('Pick at least 3 interests and hobbies so we can tune your feed.');
 
     setLoading(true);
     setSignupRole(role);
+    setSignupInterests(interests);
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, form.password);
       const displayName = `${firstName} ${lastName}`;
@@ -103,6 +110,30 @@ export default function SignupPage() {
           Next, you will verify your identity and tell us about your event. After approval you can create events, and each event is reviewed before it is published.
         </Text>
       ) : null}
+
+      <View style={styles.interestHead}>
+        <Text style={styles.roleLabel}>Your interests and hobbies</Text>
+        <Text style={styles.interestCount}>{interests.length} selected</Text>
+      </View>
+      <Text style={styles.interestHint}>
+        Pick at least 3. We fill your feed with events that match your picks. You can still browse all other events.
+      </Text>
+      <View style={styles.interestWrap}>
+        {INTERESTS.map((item) => {
+          const active = interests.includes(item.name);
+          return (
+            <TouchableOpacity
+              key={item.name}
+              activeOpacity={0.85}
+              onPress={() => toggleInterest(item.name)}
+              style={[styles.interestChip, active && styles.interestChipActive]}
+            >
+              <Ionicons name={item.icon} size={14} color={active ? '#fff' : colors.primary} />
+              <Text style={[styles.interestText, active && { color: '#fff' }]}>{item.name}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
 
       <Field
         label="Email address"
@@ -169,4 +200,22 @@ const createStyles = (colors) =>
     roleTitle: { fontSize: 14, fontWeight: '800', color: colors.text, marginTop: 8 },
     roleText: { fontSize: 11, color: colors.muted, marginTop: 3, lineHeight: 15 },
     roleHint: { fontSize: 12, color: colors.muted, lineHeight: 17, marginBottom: 14 },
+    interestHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
+    interestCount: { fontSize: 12, fontWeight: '700', color: colors.primary },
+    interestHint: { fontSize: 12, color: colors.muted, lineHeight: 17, marginTop: 2, marginBottom: 10 },
+    interestWrap: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 14 },
+    interestChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      marginRight: 8,
+      marginBottom: 8,
+    },
+    interestChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    interestText: { fontSize: 12, fontWeight: '600', color: colors.text, marginLeft: 5 },
   });

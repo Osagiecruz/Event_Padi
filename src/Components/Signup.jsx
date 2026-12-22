@@ -3,7 +3,8 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, Mail, Lock, User, PartyPopper, Megaphone } from 'lucide-react';
 import { createUserWithEmailAndPassword, updateProfile, signInWithPopup } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
-import { authErrorMessage, clearSignupRole, ensureUserProfile, setSignupRole } from '../lib/api';
+import { authErrorMessage, clearSignupRole, ensureUserProfile, setSignupInterests, setSignupRole } from '../lib/api';
+import { INTERESTS } from '../lib/catalog';
 import { useAuth } from '../context/AuthContext';
 import { Brand, Notice } from './ui';
 
@@ -21,6 +22,7 @@ export default function Signup() {
     confirmPassword: '',
   });
   const [role, setRole] = useState('attendee');
+  const [interests, setInterests] = useState([]);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -38,6 +40,11 @@ export default function Signup() {
     if (error) setError('');
   };
 
+  const toggleInterest = (name) => {
+    setInterests((prev) => (prev.includes(name) ? prev.filter((item) => item !== name) : [...prev, name]));
+    if (error) setError('');
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -50,10 +57,12 @@ export default function Signup() {
     if (!/^\S+@\S+\.\S+$/.test(email)) return setError('Enter a valid email address.');
     if (formData.password.length < 6) return setError('Password must be at least 6 characters long.');
     if (formData.password !== formData.confirmPassword) return setError('Passwords do not match.');
+    if (interests.length < 3) return setError('Pick at least 3 interests and hobbies so we can tune your feed.');
 
     setLoading(true);
     submitting.current = true;
     setSignupRole(role);
+    setSignupInterests(interests);
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, formData.password);
       await updateProfile(cred.user, { displayName: `${firstName} ${lastName}` });
@@ -78,9 +87,11 @@ export default function Signup() {
 
   const handleGoogle = async () => {
     setError('');
+    if (interests.length < 3) return setError('Pick at least 3 interests and hobbies so we can tune your feed.');
     setLoading(true);
     submitting.current = true;
     setSignupRole(role);
+    setSignupInterests(interests);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       await ensureUserProfile(cred.user, role);
@@ -188,6 +199,36 @@ export default function Signup() {
                   You will verify your identity and give details of your event before your events can be published.
                 </p>
               ) : null}
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <p className="text-sm font-medium text-gray-700">Your interests and hobbies</p>
+                <span className="text-xs font-semibold text-purple-600">{interests.length} selected</span>
+              </div>
+              <p className="text-xs text-gray-500 mb-2">
+                Pick at least 3. Your feed will show matching events first, and you can still browse everything else.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {INTERESTS.map((item) => {
+                  const active = interests.includes(item.name);
+                  return (
+                    <button
+                      key={item.name}
+                      type="button"
+                      onClick={() => toggleInterest(item.name)}
+                      aria-pressed={active}
+                      className={`px-3 py-2 rounded-full text-xs font-semibold border transition-colors ${
+                        active
+                          ? 'border-purple-600 bg-purple-600 text-white'
+                          : 'border-gray-200 bg-white text-gray-700 hover:border-purple-300'
+                      }`}
+                    >
+                      {item.name}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div>

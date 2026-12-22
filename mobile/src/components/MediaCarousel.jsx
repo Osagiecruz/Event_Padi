@@ -1,5 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Animated, Pressable, Image, Platform, Easing } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  Animated,
+  Pressable,
+  Image,
+  Platform,
+  Easing,
+} from 'react-native';
+import { Text } from './Type';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -240,9 +249,11 @@ const createStyles = () =>
       left: 0,
       right: 0,
       bottom: 0,
+      alignSelf: 'stretch',
+      overflow: 'hidden',
       paddingHorizontal: 16,
       paddingTop: 36,
-      paddingBottom: 16,
+      paddingBottom: 18,
     },
     badge: {
       alignSelf: 'flex-start',
@@ -253,8 +264,8 @@ const createStyles = () =>
       marginBottom: 6,
     },
     badgeText: { color: '#fff', fontSize: 11, fontWeight: '700' },
-    title: { color: '#fff', fontSize: 20, fontWeight: '800', lineHeight: 25 },
-    subtitle: { color: 'rgba(255,255,255,0.88)', fontSize: 13, marginTop: 4, lineHeight: 18 },
+    title: { color: '#fff', fontSize: 20, fontWeight: '800', lineHeight: 25, flexShrink: 1 },
+    subtitle: { color: 'rgba(255,255,255,0.88)', fontSize: 13, marginTop: 4, lineHeight: 18, flexShrink: 1 },
     arrow: {
       position: 'absolute',
       top: '50%',
@@ -270,6 +281,7 @@ const createStyles = () =>
       position: 'absolute',
       top: 12,
       right: 12,
+      left: 12,
       flexDirection: 'row',
       justifyContent: 'flex-end',
       alignItems: 'center',

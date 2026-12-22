@@ -20,6 +20,53 @@ export const CATEGORIES = [
   { name: 'Wellness', icon: 'leaf-outline' },
 ];
 
+// Interests and hobbies shown at sign-up. Each one points to event categories
+// and words so the home feed can rank events for each person.
+export const INTERESTS = [
+  { name: 'Live music', category: ['Music'], keywords: ['concert', 'music', 'festival', 'dj', 'afrobeat', 'amapiano', 'live'], icon: 'musical-notes-outline' },
+  { name: 'Dance', category: ['Music'], keywords: ['dance', 'party', 'amapiano', 'night out'], icon: 'body-outline' },
+  { name: 'Tech & startups', category: ['Technology', 'Business'], keywords: ['tech', 'ai', 'developer', 'software', 'cloud', 'startup', 'pitch', 'react'], icon: 'hardware-chip-outline' },
+  { name: 'Gaming', category: ['Technology'], keywords: ['game', 'gaming', 'esports', 'console'], icon: 'game-controller-outline' },
+  { name: 'Art & design', category: ['Art'], keywords: ['art', 'paint', 'design', 'gallery', 'exhibition', 'sculpture'], icon: 'color-palette-outline' },
+  { name: 'Photography', category: ['Art'], keywords: ['photo', 'camera', 'exhibition', 'film'], icon: 'camera-outline' },
+  { name: 'Film & cinema', category: ['Art'], keywords: ['film', 'cinema', 'movie', 'screening'], icon: 'film-outline' },
+  { name: 'Books & writing', category: ['Art'], keywords: ['book', 'read', 'writing', 'poetry', 'author'], icon: 'book-outline' },
+  { name: 'Food & cooking', category: ['Food'], keywords: ['food', 'taste', 'chef', 'cooking', 'jollof', 'grill', 'kitchen'], icon: 'restaurant-outline' },
+  { name: 'Sports & fitness', category: ['Sports'], keywords: ['sport', 'run', 'marathon', 'football', 'fitness', 'match', 'race'], icon: 'football-outline' },
+  { name: 'Travel & outdoors', category: ['Sports', 'Community'], keywords: ['travel', 'hike', 'outdoor', 'garden', 'city', 'trail', 'tour'], icon: 'map-outline' },
+  { name: 'Wellness & mindfulness', category: ['Wellness'], keywords: ['yoga', 'wellness', 'breath', 'calm', 'health', 'mindful'], icon: 'leaf-outline' },
+  { name: 'Business & networking', category: ['Business'], keywords: ['business', 'network', 'founder', 'invest', 'pitch', 'startup', 'freelance'], icon: 'briefcase-outline' },
+  { name: 'Community & volunteering', category: ['Community'], keywords: ['community', 'volunteer', 'meet', 'charity', 'cause'], icon: 'people-outline' },
+  { name: 'Fashion & style', category: ['Art'], keywords: ['fashion', 'style', 'design', 'runway'], icon: 'shirt-outline' },
+  { name: 'Nightlife & parties', category: ['Music', 'Community'], keywords: ['night', 'party', 'club', 'festival', 'dj'], icon: 'sparkles-outline' },
+];
+
+// How well one event fits the interests picked at sign-up. Category matches
+// weigh more than keyword matches.
+export function eventInterestScore(event, selected = []) {
+  if (!event || !selected?.length) return 0;
+  const picked = INTERESTS.filter((item) => selected.includes(item.name));
+  if (!picked.length) return 0;
+  const text = `${event.title || ''} ${event.description || ''} ${event.tag || ''} ${event.category || ''}`.toLowerCase();
+  let score = 0;
+  picked.forEach((item) => {
+    if (item.category.includes(event.category)) score += 2;
+    item.keywords.forEach((word) => {
+      if (text.includes(word)) score += 1;
+    });
+  });
+  return score;
+}
+
+// Events with a matching interest come first. Other events keep their date
+// order so people can still find everything else.
+export function sortByInterests(events = [], selected = []) {
+  return events
+    .map((event, index) => ({ event, index, score: eventInterestScore(event, selected) }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map((item) => item.event);
+}
+
 
 // Real photos and videos used across the app. Every category has a cover photo
 // so cards and chips never fall back to generic emoji or icons.

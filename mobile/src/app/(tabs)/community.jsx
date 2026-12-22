@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
-  Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
@@ -11,6 +9,7 @@ import {
   Alert,
   Image,
 } from 'react-native';
+import { Text, TextInput } from '../../components/Type';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Screen, Field, Button, Chip, Notice, EmptyState, Loading } from '../../components/ui';

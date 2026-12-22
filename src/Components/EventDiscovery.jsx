@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Search, Plus, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { subscribeEvents, toggleListField } from '../lib/api';
-import { CATEGORIES, CITIES } from '../lib/catalog';
+import { CATEGORIES, CITIES, sortByInterests } from '../lib/catalog';
 import EventCard from './EventCard';
 import { Chip, EmptyState, PageLoader } from './ui';
 
@@ -26,9 +26,11 @@ export default function EventDiscovery() {
 
   const favorites = profile?.favoriteEventIds || [];
 
+  const interests = useMemo(() => profile?.interests || [], [profile?.interests]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return events.filter((event) => {
+    const list = events.filter((event) => {
       if (category !== 'All' && event.category !== category) return false;
       if (city !== 'All Cities') {
         if (city === 'Online' ? !event.isOnline : event.city !== city) return false;
@@ -41,7 +43,9 @@ export default function EventDiscovery() {
       }
       return true;
     });
-  }, [events, search, category, city, freeOnly, onlineOnly]);
+    // Matching interests come first. Every other event stays in the list too.
+    return sortByInterests(list, interests);
+  }, [events, search, category, city, freeOnly, onlineOnly, interests]);
 
   const clearFilters = () => {
     setSearch('');
