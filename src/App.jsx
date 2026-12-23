@@ -15,6 +15,8 @@ import Profile from './Components/Profile';
 import CreateEvent from './Components/CreateEvent';
 import OrganizerVerify from './Components/OrganizerVerify';
 import OrganizerDashboard from './Components/OrganizerDashboard';
+import OrganizerCheckIn from './Components/CheckIn';
+import Ticket from './Components/Ticket';
 import Admin from './Components/Admin';
 import Signup from './Components/Signup';
 import Login from './Components/Login';
@@ -55,6 +57,14 @@ const App = () => (
             {/* Public page: anyone can view a published event. Sign-in is asked
                 only for actions like reserve, save, chat or ask a question. */}
             <Route path="/event-details/:eventId" element={<EventDetails />} />
+            <Route
+              path="/ticket/:eventId"
+              element={
+                <ProtectedRoute>
+                  <Ticket />
+                </ProtectedRoute>
+              }
+            />
             <Route
               path="/contact-chat"
               element={
@@ -100,6 +110,14 @@ const App = () => (
               element={
                 <ProtectedRoute>
                   <OrganizerDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/organizer/check-in"
+              element={
+                <ProtectedRoute>
+                  <OrganizerCheckIn />
                 </ProtectedRoute>
               }
             />

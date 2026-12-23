@@ -58,6 +58,8 @@ function RootNavigator() {
       <Stack.Screen name="create-event" options={{ presentation: 'modal' }} />
       <Stack.Screen name="organizer-verify" />
       <Stack.Screen name="organizer" />
+      <Stack.Screen name="scan" />
+      <Stack.Screen name="ticket/[eventId]" />
     </Stack>
   );
 }

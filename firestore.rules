@@ -99,7 +99,15 @@ service cloud.firestore {
       allow delete: if isAdmin() || (isMe(resource.data.uid)
         && eventPrice(resource.data.eventId) == 0
         && resource.data.get('payment', null) == null);
-      allow update: if false;
+      // Door check-in. The organizer of the event can only set the check-in
+      // fields, once. No other field can be changed by the app.
+      allow update: if signedIn()
+        && exists(/databases/$(database)/documents/events/$(resource.data.eventId))
+        && get(/databases/$(database)/documents/events/$(resource.data.eventId)).data.createdBy == request.auth.uid
+        && resource.data.get('checkedInAt', null) == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkedInAt', 'checkedInBy'])
+        && request.resource.data.checkedInBy == request.auth.uid
+        && request.resource.data.checkedInAt is timestamp;
     }
 
     // Notifications for organizers. The actor creates them; only the receiver

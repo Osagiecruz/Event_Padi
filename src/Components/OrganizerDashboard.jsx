@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  PlusCircle, Users, CalendarDays, Bell, TrendingUp, Clock, BadgeCheck, ShieldAlert, ChevronRight,
+  PlusCircle, Users, CalendarDays, Bell, TrendingUp, Clock, BadgeCheck, ShieldAlert, ChevronRight, QrCode,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -47,17 +47,19 @@ export default function OrganizerDashboard() {
   const stats = useMemo(() => {
     const byEvent = {};
     hosted.forEach((e) => {
-      byEvent[e.id] = { total: 0, recent: [] };
+      byEvent[e.id] = { total: 0, checkedIn: 0, recent: [] };
     });
     registrations.forEach((r) => {
-      if (!byEvent[r.eventId]) byEvent[r.eventId] = { total: 0, recent: [] };
+      if (!byEvent[r.eventId]) byEvent[r.eventId] = { total: 0, checkedIn: 0, recent: [] };
       byEvent[r.eventId].total += 1;
+      if (r.checkedInAt) byEvent[r.eventId].checkedIn += 1;
       if (byEvent[r.eventId].recent.length < 5) byEvent[r.eventId].recent.push(r);
     });
     return byEvent;
   }, [hosted, registrations]);
 
   const totalRegistrations = registrations.length;
+  const totalCheckedIn = registrations.filter((r) => r.checkedInAt).length;
   const totalPublished = hosted.filter((e) => e.status === 'published').length;
   const totalPending = hosted.filter((e) => e.status === 'pending').length;
   // Money from tickets that were paid through the checkout.
@@ -96,22 +98,30 @@ export default function OrganizerDashboard() {
             Welcome, {displayName}. Track registrations and event review status.
           </p>
         </div>
-        {isVerifiedOrganizer(profile) ? (
+        <div className="flex flex-col sm:flex-row gap-2">
           <Link
-            to="/create-event"
-            className="inline-flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white px-5 py-2.5 rounded-xl font-semibold text-sm"
-          >
-            <PlusCircle className="w-4 h-4" /> Create event
-          </Link>
-        ) : (
-          <Link
-            to="/organizer-verify"
+            to="/organizer/check-in"
             className="inline-flex items-center justify-center gap-2 border border-purple-600 text-purple-700 hover:bg-purple-50 px-5 py-2.5 rounded-xl font-semibold text-sm"
           >
-            <BadgeCheck className="w-4 h-4" />
-            {profile?.organizerStatus === 'pending' ? 'Verification under review' : 'Complete verification'}
+            <QrCode className="w-4 h-4" /> Scan tickets
           </Link>
-        )}
+          {isVerifiedOrganizer(profile) ? (
+            <Link
+              to="/create-event"
+              className="inline-flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white px-5 py-2.5 rounded-xl font-semibold text-sm"
+            >
+              <PlusCircle className="w-4 h-4" /> Create event
+            </Link>
+          ) : (
+            <Link
+              to="/organizer-verify"
+              className="inline-flex items-center justify-center gap-2 border border-purple-600 text-purple-700 hover:bg-purple-50 px-5 py-2.5 rounded-xl font-semibold text-sm"
+            >
+              <BadgeCheck className="w-4 h-4" />
+              {profile?.organizerStatus === 'pending' ? 'Verification under review' : 'Complete verification'}
+            </Link>
+          )}
+        </div>
       </div>
 
       {!isVerifiedOrganizer(profile) ? (
@@ -128,8 +138,9 @@ export default function OrganizerDashboard() {
       {error ? <Notice type="error" message={error} onClose={() => setError('')} /> : null}
 
       {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         <StatCard icon={Users} label="Total registrations" value={totalRegistrations} />
+        <StatCard icon={QrCode} label="Checked in" value={totalCheckedIn} />
         <StatCard icon={CalendarDays} label="Published events" value={totalPublished} />
         <StatCard icon={Clock} label="Waiting for review" value={totalPending} />
         <StatCard icon={TrendingUp} label="Paid ticket sales" value={totalPaid ? formatPrice(totalPaid) : '₦0'} />
@@ -149,7 +160,7 @@ export default function OrganizerDashboard() {
             </div>
           ) : (
             hosted.map((event) => {
-              const s = stats[event.id] || { total: 0, recent: [] };
+              const s = stats[event.id] || { total: 0, checkedIn: 0, recent: [] };
               const badge =
                 event.status === 'published'
                   ? 'bg-emerald-100 text-emerald-700'
@@ -185,6 +196,7 @@ export default function OrganizerDashboard() {
                       <div className="text-center">
                         <p className="text-2xl font-extrabold text-purple-700">{s.total}</p>
                         <p className="text-[11px] text-gray-500">registered</p>
+                        <p className="text-[11px] text-emerald-600 font-semibold mt-0.5">{s.checkedIn} checked in</p>
                       </div>
                       <button
                         onClick={() => navigate(`/event-details/${event.id}`)}
@@ -207,6 +219,9 @@ export default function OrganizerDashboard() {
                               <p className="text-sm font-semibold text-gray-900 truncate">{r.userName || 'EventPadi user'}</p>
                               <p className="text-xs text-gray-500 truncate">{r.userEmail || ''}</p>
                             </div>
+                            {r.checkedInAt ? (
+                              <span className="text-[11px] font-semibold text-emerald-600 flex-shrink-0 mr-2">Checked in</span>
+                            ) : null}
                             {r.payment ? (
                               <span className="text-[11px] font-semibold text-emerald-600 flex-shrink-0 mr-2">
                                 Paid {formatPrice(r.payment.amount)}

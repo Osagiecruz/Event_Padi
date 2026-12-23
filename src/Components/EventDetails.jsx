@@ -581,6 +581,14 @@ export default function EventDetails() {
                 {EVENT_STATUS_LABEL[event.status] || event.status}
               </div>
             )}
+            {isGoing ? (
+              <Link
+                to={`/ticket/${event.id}`}
+                className="mt-2 inline-flex w-full items-center justify-center gap-2 border border-purple-600 text-purple-700 hover:bg-purple-50 px-4 py-2.5 rounded-xl text-sm font-semibold"
+              >
+                <Ticket className="w-4 h-4" /> View ticket
+              </Link>
+            ) : null}
             {isPaidEvent && !isGoing ? (
               <p className="text-xs text-gray-500 mt-3 text-center">
                 Secure checkout by Paystack. Your ticket is saved after the payment is confirmed.

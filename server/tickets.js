@@ -58,6 +58,13 @@ export async function getEvent(eventId) {
   };
 }
 
+// A random code printed in the ticket QR code. The organizer scans it at the door.
+function newTicketCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.randomBytes(12);
+  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+}
+
 // A new reference for one checkout attempt.
 export function ticketReference() {
   return `ep-${Date.now().toString(36)}-${crypto.randomBytes(5).toString('hex')}`;
@@ -117,6 +124,7 @@ export async function savePaidTicket({ uid, email, event, payment }) {
     userEmail: textField(email || ''),
     userPhoto: textField(userPhoto),
     status: textField('going'),
+    ticketCode: textField(newTicketCode()),
     createdAt: timestampField(),
     payment: mapField({
       provider: textField(payment.provider),

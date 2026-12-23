@@ -17,6 +17,7 @@ import {
 import { db } from './firebase';
 import { SEED_EVENTS, SEED_GROUPS, coverFor } from './catalog';
 import { toDate } from './format';
+import { makeTicketCode } from './ticketPass';
 
 /* ---------------- Roles ---------------- */
 
@@ -283,6 +284,7 @@ export async function registerForEvent(event, user, name, userPhoto = '') {
     userEmail: user.email || '',
     userPhoto: userPhoto || user.photoURL || '',
     status: 'going',
+    ticketCode: makeTicketCode(),
     createdAt: serverTimestamp(),
   };
   await setDoc(doc(db, 'registrations', registrationId(event.id, uid)), data);
@@ -305,6 +307,46 @@ export async function registerForEvent(event, user, name, userPhoto = '') {
       // The registration is saved. A missed notification is not fatal.
     }
   }
+}
+
+// One registration document for the signed in user and one event.
+export function subscribeRegistration(eventId, uid, onChange) {
+  if (!eventId || !uid) return () => {};
+  return onSnapshot(
+    doc(db, 'registrations', registrationId(eventId, uid)),
+    (snap) => {
+      if (!snap.exists()) return onChange(null);
+      const data = snap.data();
+      return onChange({
+        id: snap.id,
+        ...data,
+        createdAt: toDate(data.createdAt),
+        checkedInAt: toDate(data.checkedInAt),
+      });
+    },
+    () => {}
+  );
+}
+
+// Read one registration for the organizer check-in screen.
+export async function getRegistration(eventId, uid) {
+  const snap = await getDoc(doc(db, 'registrations', registrationId(eventId, uid)));
+  if (!snap.exists()) return null;
+  const data = snap.data();
+  return {
+    id: snap.id,
+    ...data,
+    createdAt: toDate(data.createdAt),
+    checkedInAt: toDate(data.checkedInAt),
+  };
+}
+
+// The organizer marks one attendee as checked in at the door.
+export async function checkInRegistration(eventId, uid, organizerUid) {
+  await updateDoc(doc(db, 'registrations', registrationId(eventId, uid)), {
+    checkedInAt: serverTimestamp(),
+    checkedInBy: organizerUid,
+  });
 }
 
 export async function cancelRegistration(event, uid) {
@@ -346,7 +388,12 @@ export function subscribeOrganizerRegistrations(eventIds, onChange) {
       const list = snap.docs
         .map((d) => {
           const data = d.data();
-          return { id: d.id, ...data, createdAt: toDate(data.createdAt) };
+          return {
+            id: d.id,
+            ...data,
+            createdAt: toDate(data.createdAt),
+            checkedInAt: toDate(data.checkedInAt),
+          };
         })
         .sort((a, b) => (b.createdAt?.getTime() || 0) - (a.createdAt?.getTime() || 0));
       onChange(list);

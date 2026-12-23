@@ -386,6 +386,15 @@ export default function EventDetailsScreen() {
             ) : (
               <Text style={styles.statusLine}>{EVENT_STATUS_LABEL[event.status] || event.status}</Text>
             )}
+            {isGoing && !isPending && !isRejected ? (
+              <Button
+                title="View ticket"
+                icon="qr-code-outline"
+                variant="outline"
+                onPress={() => router.push(`/ticket/${event.id}`)}
+                style={{ marginTop: 10 }}
+              />
+            ) : null}
             {isPaidEvent && !isGoing ? (
               <Text style={styles.paidHint}>Secure checkout by Paystack. Your ticket is saved after the payment is confirmed.</Text>
             ) : null}

@@ -59,17 +59,19 @@ export default function OrganizerDashboardScreen() {
   const stats = useMemo(() => {
     const byEvent = {};
     hosted.forEach((e) => {
-      byEvent[e.id] = { total: 0, recent: [] };
+      byEvent[e.id] = { total: 0, checkedIn: 0, recent: [] };
     });
     registrations.forEach((r) => {
-      if (!byEvent[r.eventId]) byEvent[r.eventId] = { total: 0, recent: [] };
+      if (!byEvent[r.eventId]) byEvent[r.eventId] = { total: 0, checkedIn: 0, recent: [] };
       byEvent[r.eventId].total += 1;
+      if (r.checkedInAt) byEvent[r.eventId].checkedIn += 1;
       if (byEvent[r.eventId].recent.length < 5) byEvent[r.eventId].recent.push(r);
     });
     return byEvent;
   }, [hosted, registrations]);
 
   const totalRegistrations = registrations.length;
+  const totalCheckedIn = registrations.filter((r) => r.checkedInAt).length;
   const totalPublished = hosted.filter((e) => e.status === 'published').length;
   const totalPending = hosted.filter((e) => e.status === 'pending').length;
   // Money from tickets that were paid through the checkout.
@@ -132,11 +134,13 @@ export default function OrganizerDashboardScreen() {
 
       <View style={styles.statsGrid}>
         <Stat styles={styles} colors={colors} icon="people-outline" label="Registrations" value={totalRegistrations} />
+        <Stat styles={styles} colors={colors} icon="qr-code-outline" label="Checked in" value={totalCheckedIn} />
         <Stat styles={styles} colors={colors} icon="calendar-outline" label="Published" value={totalPublished} />
         <Stat styles={styles} colors={colors} icon="time-outline" label="In review" value={totalPending} />
         <Stat styles={styles} colors={colors} icon="trending-up-outline" label="Paid sales" value={paidSales ? formatPrice(paidSales) : '₦0'} />
       </View>
 
+      <Button title="Scan tickets" icon="qr-code-outline" variant="outline" onPress={() => router.push('/scan')} style={{ marginBottom: 8 }} />
       {verified ? (
         <Button title="Create event" icon="add-circle-outline" onPress={() => router.push('/create-event')} style={{ marginBottom: 8 }} />
       ) : null}
@@ -146,7 +150,7 @@ export default function OrganizerDashboardScreen() {
         <Text style={styles.muted}>You have not created an event yet.</Text>
       ) : (
         hosted.map((event) => {
-          const s = stats[event.id] || { total: 0, recent: [] };
+          const s = stats[event.id] || { total: 0, checkedIn: 0, recent: [] };
           const tone = toneColor[STATUS_TONE[event.status]] || colors.muted;
           return (
             <TouchableOpacity key={event.id} style={styles.card} activeOpacity={0.9} onPress={() => router.push(`/event/${event.id}`)}>
@@ -166,6 +170,9 @@ export default function OrganizerDashboardScreen() {
                 <View style={{ alignItems: 'center', marginLeft: 8 }}>
                   <Text style={styles.count}>{s.total}</Text>
                   <Text style={styles.countLabel}>registered</Text>
+                  <Text style={{ fontSize: 10, color: colors.success, fontWeight: '700', marginTop: 2 }}>
+                    {s.checkedIn} checked in
+                  </Text>
                 </View>
               </View>
               {event.status === 'rejected' && event.reviewNote ? (
@@ -184,6 +191,11 @@ export default function OrganizerDashboardScreen() {
                         <Text style={styles.attendeeName} numberOfLines={1}>{r.userName || 'EventPadi user'}</Text>
                         <Text style={styles.attendeeMeta} numberOfLines={1}>{r.userEmail || ''}</Text>
                       </View>
+                      {r.checkedInAt ? (
+                        <Text style={{ fontSize: 10, color: colors.success, fontWeight: '700', marginRight: 6 }}>
+                          Checked in
+                        </Text>
+                      ) : null}
                       {r.payment ? (
                         <Text style={{ fontSize: 10, color: colors.success, fontWeight: '700', marginRight: 6 }}>
                           Paid

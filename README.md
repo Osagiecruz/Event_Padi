@@ -17,6 +17,7 @@ Both apps read the same collections in Firestore, so data created on one app app
 - **Discover events:** search, filter by category, city, free events and online events. 10 starter events are built in and always stay upcoming.
 - **Event details:** RSVP (reserve a spot), save to favourites, share, schedule, organizers, questions and answers.
 - **Paid tickets:** an event with a price above zero has a **Buy ticket** button. The buyer pays on the Paystack checkout page, then the server checks the payment and saves the ticket with a Firebase service account (`payment` on the registration). Firestore rules do not let the app save or change a paid ticket, so a buyer cannot make a fake payment record. Free events keep the simple reserve button and are saved by the app. The built-in sample events stay free to reserve. Buyers cannot cancel a paid ticket, and the organizer dashboard shows paid ticket sales and a Paid mark next to each buyer.
+- **QR ticket and door check-in:** everyone who is going has a **View ticket** button on the event page. The ticket page (web `/ticket/:eventId`, mobile ticket screen) shows a QR code, the attendee name, the event details and the ticket code. Free and paid tickets both work. The ticket is saved on the device, so it opens without internet at the door. The ticket QR code holds `ep1|eventId|uid|ticketCode`. A verified ticket code is random: the server makes the code for paid tickets and the app makes it for free reservations. On the web and in the mobile app, the organizer opens **Scan tickets** and points the camera at the QR code, or types the ticket text. The app checks the ticket code, marks the registration as checked in once, and shows live check-in counts on the organizer dashboard and the scan screen. An already checked-in ticket shows a warning. A ticket for another organizer's event is rejected. Only the organizer of the event can set `checkedInAt` and `checkedInBy`; Firestore rules block every other change to a registration.
 - **Host an event:** create a real event that is saved to Firestore and visible to everyone.
 - **Saved and RSVP lists:** on the mobile Profile tab and the web Profile page.
 - **Community groups:** browse, search, join, leave and create groups. 6 starter groups are built in.
@@ -27,7 +28,7 @@ Both apps read the same collections in Firestore, so data created on one app app
 - **Event review:** every new event starts as **Pending review**. Only published events show in the public feed. The organizer follows the status in the organizer dashboard.
 - **Event media:** organizers upload photos and videos for an event (or paste a link).
 - **Attendee list and safer chat:** the event page lists who is going. Attendees of the same event can send a chat request. The other person must accept or decline before any reply is possible.
-- **Organizer dashboard:** live attendee list per event, registration counts, ticket value and registration notifications.
+- **Organizer dashboard:** live attendee list per event, registration counts, check-in counts, ticket value and registration notifications. The **Scan tickets** button opens the check-in screen.
 - **Light and dark mode:** toggle in the web header and on the mobile Profile tab.
 
 ## Review roles (admin)
@@ -58,7 +59,7 @@ The project `event-padi-6171c` is already wired in both apps (public client keys
 
 6. **Paid tickets (Paystack + service account):** create a Paystack account and copy the **secret key** from Paystack dashboard → Settings → API Keys & Webhooks. Add it in Vercel → your project → Settings → Environment Variables as `PAYSTACK_SECRET_KEY`. Next, open Firebase console → Project settings → Service accounts → **Generate new private key**. Paste the whole JSON key text as `FIREBASE_SERVICE_ACCOUNT` in Vercel (or the same JSON saved as base64 text). The payment check uses this key to save the paid ticket in Firestore. Optionally add `APP_URL` (your public web address, for example `https://eventpadi.vercel.app`) for the return link. Redeploy the site after you add the keys. Never put the secret key or the service account key in the app code. The money goes to the Paystack account that owns the key. Paying organizers out is not part of this app yet.
 
-After the first publish, publish `firestore.rules` again each time it changes. The current rules block app writes for paid events; the server saves paid tickets with the service account. Publish them before you sell tickets.
+After the first publish, publish `firestore.rules` again each time it changes. The current rules block app writes for paid events; the server saves paid tickets with the service account. The rules also let the event organizer set only the check-in fields on a registration, once. Publish them before you sell tickets or use door check-in.
 
 ## Run the web app
 
@@ -91,7 +92,7 @@ Scan the QR code with **Expo Go** on your phone (Android or iOS). You can also u
 
 - **Welcome, Login, Sign up**
 - **Tabs:** Home, Discover, Community, Chats, Profile
-- **Event details**, **event chat**, **create event** (modal), **edit profile**
+- **Event details**, **event chat**, **create event** (modal), **edit profile**, **ticket** (QR code, saved offline), **organizer ticket check-in** (camera scan + ticket text)
 
 ### Shipping the mobile app
 
@@ -117,6 +118,8 @@ src/
   lib/catalog.js          starter events, groups, categories
   lib/format.js           date, price and time helpers
   lib/upload.js           Cloudinary uploads (public media, private documents)
+  lib/qr.js               QR code encoder for tickets (no extra package)
+  lib/ticketPass.js       Ticket text and random ticket codes (shared with mobile)
 api/                      Vercel functions: doc-upload-sign, doc-link, verify-organizer,
                           ticket-checkout, ticket-verify
 server/cloud.js           token check and Cloudinary helpers for api/
@@ -142,9 +145,11 @@ mobile/src/
     create-event.jsx      create event modal (verified organizers only)
     organizer-verify.jsx  identity and event verification form
     organizer.jsx         organizer dashboard and notifications
+    scan.jsx              organizer QR ticket check-in (camera + ticket text)
+    ticket/[eventId].jsx  attendee ticket with QR code, saved offline
   components/             ui helpers, EventCard
   context/AuthContext.jsx
-  lib/                    firebase, api, catalog, format
+  lib/                    firebase, api, catalog, format, qr, ticketPass
   theme.js
 ```
 
@@ -152,7 +157,7 @@ mobile/src/
 
 - `users/{uid}`: `displayName`, `email`, `city`, `bio`, `role` (`attendee` | `organizer` | `admin`), `organizerStatus` (`none` | `unverified` | `pending` | `verified` | `rejected`), `verification` (`legalName`, `phone`, `idType`, `idNumber`, `idDocumentUrl`, `organizationName`, `eventEvidence`, `eventEvidenceUrl`, `livenessUrls[]`, `check`, `submittedAt`), `verificationDecision`, `favoriteEventIds[]`, `rsvpEventIds[]`, `joinedGroupIds[]`
 - `events/{id}`: `title`, `category`, `emoji`, `dateISO`, `time`, `venue`, `city`, `description`, `price`, `isOnline`, `organizers[]`, `schedule[]`, `media[]` (`{type, url}`), `status` (`pending` | `published` | `rejected`), `reviewNote`, `createdBy`
-- `registrations/{eventId__uid}`: `eventId`, `eventTitle`, `uid`, `userName`, `userEmail`, `status: 'going'`, `createdAt`, and for paid tickets `payment` (`provider: 'paystack'`, `reference`, `amount` in naira, `currency: 'NGN'`, `status: 'paid'`, `channel`, `paidAt`)
+- `registrations/{eventId__uid}`: `eventId`, `eventTitle`, `uid`, `userName`, `userEmail`, `status: 'going'`, `ticketCode` (random code in the ticket QR code), `createdAt`, and for paid tickets `payment` (`provider: 'paystack'`, `reference`, `amount` in naira, `currency: 'NGN'`, `status: 'paid'`, `channel`, `paidAt`). Door check-in adds `checkedInAt` and `checkedInBy` (the organizer's uid), once.
 - `notifications/{id}`: `userId` (the organizer), `actorId`, `actorName`, `type`, `eventId`, `eventTitle`, `message`, `read`, `createdAt`
 - `groups/{id}`: `name`, `subtitle`, `description`, `emoji`, `category`, `rules[]`, `createdBy`
 - `discussions/{id}`: `eventId`, `authorId`, `authorName`, `text`, `createdAt`
