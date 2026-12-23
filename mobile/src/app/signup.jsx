@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { auth } from '../lib/firebase';
@@ -19,6 +19,10 @@ const ROLES = [
 export default function SignupPage() {
   const router = useRouter();
   const colors = useColors();
+  const params = useLocalSearchParams();
+  // Where to go after sign-up (for example, back to an event page).
+  const rawRedirect = typeof params.redirect === 'string' ? params.redirect : '';
+  const redirect = rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '';
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '', password: '', confirm: '' });
   const [role, setRole] = useState('attendee');
@@ -54,7 +58,7 @@ export default function SignupPage() {
       if (role === 'organizer') {
         router.replace('/organizer-verify');
       } else {
-        router.replace('/home');
+        router.replace(redirect || '/home');
       }
     } catch (e) {
       if (String(e?.code || '').startsWith('auth/')) {

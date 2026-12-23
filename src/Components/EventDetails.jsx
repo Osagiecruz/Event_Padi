@@ -36,8 +36,23 @@ export default function EventDetails() {
     setLoading(false);
   }, undefined, user?.uid), [user?.uid]);
 
-  useEffect(() => subscribeDiscussions(eventId, setDiscussions), [eventId]);
-  useEffect(() => subscribeAttendees(eventId, setAttendees), [eventId]);
+  // Questions and the attendee list need an account. Guests still see the
+  // event page without them.
+  useEffect(() => {
+    if (!user) {
+      setDiscussions([]);
+      return undefined;
+    }
+    return subscribeDiscussions(eventId, setDiscussions);
+  }, [eventId, user]);
+
+  useEffect(() => {
+    if (!user) {
+      setAttendees([]);
+      return undefined;
+    }
+    return subscribeAttendees(eventId, setAttendees);
+  }, [eventId, user]);
 
   const event = useMemo(() => events.find((e) => e.id === eventId), [events, eventId]);
   const related = useMemo(
@@ -86,6 +101,10 @@ export default function EventDetails() {
   const calendarLink = googleCalendarUrl(event, locationText);
   const directionsLink = mapsUrl(event, locationText);
 
+  // This page is public. Guests must sign in before they reserve, save, chat
+  // or ask a question. After sign-in they come back to this event.
+  const requireLogin = () => navigate('/login', { state: { redirectTo: `/event-details/${eventId}` } });
+
   const downloadCalendar = () => {
     const data = calendarFile(event, locationText);
     if (!data) return;
@@ -103,6 +122,7 @@ export default function EventDetails() {
 
   const toggleGoing = async () => {
     setNotice({ type: 'error', message: '' });
+    if (!user) return requireLogin();
     if (isPending || isRejected) {
       return setNotice({ type: 'error', message: 'This event is not published yet, so reservations are not open.' });
     }
@@ -126,6 +146,7 @@ export default function EventDetails() {
   };
 
   const toggleFavorite = async () => {
+    if (!user) return requireLogin();
     try {
       await toggleListField(user.uid, 'favoriteEventIds', event.id, !isFavorite);
     } catch {
@@ -135,6 +156,7 @@ export default function EventDetails() {
 
   const messageAttendee = async (attendee) => {
     setNotice({ type: 'error', message: '' });
+    if (!user) return requireLogin();
     try {
       const cid = await requestConversation(event, user.uid, attendee.uid, displayName || user.email);
       navigate(`/contact-chat?cid=${cid}`);
@@ -158,6 +180,7 @@ export default function EventDetails() {
   };
 
   const submitQuestion = async () => {
+    if (!user) return requireLogin();
     if (!question.trim()) return;
     setPosting(true);
     try {
@@ -184,7 +207,7 @@ export default function EventDetails() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
       <button
-        onClick={() => navigate(-1)}
+        onClick={() => (user ? navigate(-1) : navigate('/'))}
         className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-purple-600 mb-4"
       >
         <ArrowLeft className="w-4 h-4" /> Back
@@ -354,7 +377,11 @@ export default function EventDetails() {
               Only people going to this event can message each other. Every chat needs the other person to accept your request first.
             </p>
             {!canSeeAttendees ? (
-              <p className="text-sm text-gray-500">Reserve your spot to see who is going and to message them.</p>
+              <p className="text-sm text-gray-500">
+                {user
+                  ? 'Reserve your spot to see who is going and to message them.'
+                  : 'Sign in and reserve your spot to see who is going and to message them.'}
+              </p>
             ) : attendees.length === 0 ? (
               <p className="text-sm text-gray-500">No reservations yet. Be the first to reserve a spot.</p>
             ) : (
@@ -366,7 +393,7 @@ export default function EventDetails() {
                       <p className="text-sm font-semibold text-gray-900 truncate">{a.userName || 'EventPadi user'}</p>
                       <p className="text-xs text-gray-500">Going{a.createdAt ? ` · ${timeAgo(a.createdAt)}` : ''}</p>
                     </div>
-                    {a.uid !== user.uid ? (
+                    {user && a.uid !== user.uid ? (
                       <button
                         onClick={() => messageAttendee(a)}
                         className="inline-flex items-center gap-1.5 border border-purple-600 text-purple-700 hover:bg-purple-50 px-3 py-1.5 rounded-xl text-xs font-semibold"
@@ -385,23 +412,40 @@ export default function EventDetails() {
           {/* Q&A */}
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 sm:p-6">
             <h2 className="text-lg font-bold text-gray-900 mb-4">Questions & answers</h2>
-            <textarea
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask the organizer or other attendees..."
-              rows={3}
-              className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 resize-none"
-            />
-            <div className="flex justify-end mt-3">
-              <button
-                onClick={submitQuestion}
-                disabled={posting || !question.trim()}
-                className="bg-purple-600 hover:bg-purple-700 disabled:bg-purple-300 text-white px-5 py-2 rounded-xl text-sm font-semibold"
-              >
-                {posting ? 'Posting...' : 'Post question'}
-              </button>
-            </div>
+            {user ? (
+              <>
+                <textarea
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  placeholder="Ask the organizer or other attendees..."
+                  rows={3}
+                  className="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 resize-none"
+                />
+                <div className="flex justify-end mt-3">
+                  <button
+                    onClick={submitQuestion}
+                    disabled={posting || !question.trim()}
+                    className="bg-purple-600 hover:bg-purple-700 disabled:bg-purple-300 text-white px-5 py-2 rounded-xl text-sm font-semibold"
+                  >
+                    {posting ? 'Posting...' : 'Post question'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="rounded-xl bg-[#f8f7fc] border border-gray-100 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                <p className="text-sm text-gray-600 flex-1">
+                  Sign in to ask a question and to see what other people asked.
+                </p>
+                <button
+                  onClick={requireLogin}
+                  className="border border-purple-600 text-purple-700 hover:bg-purple-50 px-4 py-2 rounded-xl text-sm font-semibold"
+                >
+                  Sign in to ask
+                </button>
+              </div>
+            )}
 
+            {!user ? null : (
             <div className="mt-6 space-y-4">
               {discussions.length === 0 ? (
                 <p className="text-sm text-gray-500">No questions yet. Be the first to ask something.</p>
@@ -420,6 +464,7 @@ export default function EventDetails() {
                 ))
               )}
             </div>
+            )}
           </div>
         </div>
 
@@ -430,9 +475,13 @@ export default function EventDetails() {
               <span className="text-sm text-gray-500">Ticket price</span>
               <span className="text-2xl font-extrabold text-purple-700">{formatPrice(event.price)}</span>
             </div>
-            <p className="text-sm text-gray-600 flex items-center gap-1.5 mb-4">
-              <Users className="w-4 h-4" /> {attendeesCount.toLocaleString()} people going
-            </p>
+            {user ? (
+              <p className="text-sm text-gray-600 flex items-center gap-1.5 mb-4">
+                <Users className="w-4 h-4" /> {attendeesCount.toLocaleString()} people going
+              </p>
+            ) : (
+              <p className="text-sm text-gray-600 mb-4">Sign in to reserve your spot.</p>
+            )}
             {event.status !== 'pending' && event.status !== 'rejected' ? (
               <Button
                 title={isGoing ? "You're going · Tap to cancel" : 'Reserve your spot'}

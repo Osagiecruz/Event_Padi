@@ -66,14 +66,20 @@ export default function EventDetailsScreen() {
   );
 
   useEffect(() => {
-    if (!id) return undefined;
+    if (!id || !user) {
+      setDiscussions([]);
+      return undefined;
+    }
     return subscribeDiscussions(id, setDiscussions);
-  }, [id]);
+  }, [id, user]);
 
   useEffect(() => {
-    if (!id) return undefined;
+    if (!id || !user) {
+      setAttendees([]);
+      return undefined;
+    }
     return subscribeAttendees(id, setAttendees);
-  }, [id]);
+  }, [id, user]);
 
   const event = useMemo(() => events.find((e) => e.id === id), [events, id]);
   const related = useMemo(
@@ -112,8 +118,17 @@ export default function EventDetailsScreen() {
 
   const color = CATEGORY_COLORS[event.category] || colors.primary;
 
+  // This page is public. Guests must sign in before they reserve, save or chat.
+  const requireLogin = () => router.push({ pathname: '/login', params: { redirect: `/event/${id}` } });
+
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
+
   const toggleGoing = async () => {
     setNotice({ type: 'error', message: '' });
+    if (!user) return requireLogin();
     if (isPending || isRejected) {
       return setNotice({ type: 'error', message: 'This event is not published yet, so reservations are not open.' });
     }
@@ -134,6 +149,7 @@ export default function EventDetailsScreen() {
   };
 
   const toggleFavorite = async () => {
+    if (!user) return requireLogin();
     try {
       await toggleListField(user.uid, 'favoriteEventIds', event.id, !isFavorite);
     } catch (e) {
@@ -143,6 +159,7 @@ export default function EventDetailsScreen() {
 
   const messageAttendee = async (attendee) => {
     setNotice({ type: 'error', message: '' });
+    if (!user) return requireLogin();
     try {
       const cid = await requestConversation(event, user.uid, attendee.uid, displayName || user.email);
       router.push(`/chat/${cid}`);
@@ -160,6 +177,7 @@ export default function EventDetailsScreen() {
   };
 
   const submitQuestion = async () => {
+    if (!user) return requireLogin();
     if (!question.trim()) return;
     setPosting(true);
     try {
@@ -206,7 +224,7 @@ export default function EventDetailsScreen() {
           <View style={{ marginHorizontal: 14, marginTop: 6 }}>
             <MediaCarousel slides={heroSlides} height={240} showCaptions={false} showDots={false} />
             <View style={[styles.heroTop, styles.heroOverlay]} pointerEvents="box-none">
-              <Pressable onPress={() => router.back()} style={styles.circleBtn} hitSlop={8}>
+              <Pressable onPress={goBack} style={styles.circleBtn} hitSlop={8}>
                 <Ionicons name="arrow-back" size={20} color="#18181B" />
               </Pressable>
               <View style={{ flexDirection: 'row' }}>
@@ -253,7 +271,9 @@ export default function EventDetailsScreen() {
               <MetaRow colors={colors} icon="calendar-outline" text={formatDateLong(event.dateISO)} />
               {event.time ? <MetaRow colors={colors} icon="time-outline" text={event.time} /> : null}
               <MetaRow colors={colors} icon={event.isOnline ? 'videocam-outline' : 'location-outline'} text={eventLocation(event)} />
-              <MetaRow colors={colors} icon="people-outline" text={`${attendeesCount} ${attendeesCount === 1 ? 'person' : 'people'} going`} />
+              {user ? (
+                <MetaRow colors={colors} icon="people-outline" text={`${attendeesCount} ${attendeesCount === 1 ? 'person' : 'people'} going`} />
+              ) : null}
               <MetaRow colors={colors} icon="pricetag-outline" text={formatPrice(event.price)} highlight />
             </View>
 
@@ -365,7 +385,11 @@ export default function EventDetailsScreen() {
               Only people going to this event can message each other. Every chat needs the other person to accept your request first.
             </Text>
             {!canSeeAttendees ? (
-              <Text style={styles.mutedText}>Reserve your spot to see who is going and to message them.</Text>
+              <Text style={styles.mutedText}>
+                {user
+                  ? 'Reserve your spot to see who is going and to message them.'
+                  : 'Sign in and reserve your spot to see who is going and to message them.'}
+              </Text>
             ) : attendees.length === 0 ? (
               <Text style={styles.mutedText}>No reservations yet. Be the first to reserve a spot.</Text>
             ) : (
@@ -376,7 +400,7 @@ export default function EventDetailsScreen() {
                     <Text style={styles.personName} numberOfLines={1}>{a.userName || 'EventPadi user'}</Text>
                     <Text style={styles.personRole}>Going{a.createdAt ? ` · ${timeAgo(a.createdAt)}` : ''}</Text>
                   </View>
-                  {a.uid !== user.uid ? (
+                  {user && a.uid !== user.uid ? (
                     <TouchableOpacity style={styles.msgBtn} onPress={() => messageAttendee(a)} activeOpacity={0.85}>
                       <Ionicons name="chatbubble-outline" size={14} color={colors.primary} />
                       <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 12, marginLeft: 4 }}>Message</Text>
@@ -390,21 +414,38 @@ export default function EventDetailsScreen() {
 
             {/* Q&A */}
             <SectionHeader title="Questions & answers" />
-            <Field
-              placeholder="Ask the organizer or other attendees..."
-              value={question}
-              onChangeText={setQuestion}
-              multiline
-            />
-            <Button
-              title="Post question"
-              small
-              onPress={submitQuestion}
-              loading={posting}
-              disabled={!question.trim()}
-              style={{ alignSelf: 'flex-start', marginBottom: 14 }}
-            />
-            {discussions.length === 0 ? (
+            {user ? (
+              <>
+                <Field
+                  placeholder="Ask the organizer or other attendees..."
+                  value={question}
+                  onChangeText={setQuestion}
+                  multiline
+                />
+                <Button
+                  title="Post question"
+                  small
+                  onPress={submitQuestion}
+                  loading={posting}
+                  disabled={!question.trim()}
+                  style={{ alignSelf: 'flex-start', marginBottom: 14 }}
+                />
+              </>
+            ) : (
+              <>
+                <Text style={styles.mutedText}>
+                  Sign in to ask a question and to see what other people asked.
+                </Text>
+                <Button
+                  title="Sign in to ask a question"
+                  small
+                  variant="outline"
+                  onPress={requireLogin}
+                  style={{ alignSelf: 'flex-start', marginBottom: 14 }}
+                />
+              </>
+            )}
+            {!user ? null : discussions.length === 0 ? (
               <Text style={styles.mutedText}>
                 No questions yet. Be the first to ask something.
               </Text>

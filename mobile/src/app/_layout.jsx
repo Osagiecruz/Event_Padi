@@ -13,7 +13,8 @@ import { Sora_700Bold, Sora_800ExtraBold } from '@expo-google-fonts/sora';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
 
-const PUBLIC_ROUTES = new Set(['index', 'login', 'signup']);
+// Event pages are public. Anyone can look at a published event without an account.
+const PUBLIC_ROUTES = new Set(['index', 'login', 'signup', 'event']);
 
 function RootNavigator() {
   const { user, initializing } = useAuth();
@@ -28,9 +29,6 @@ function RootNavigator() {
 
     if (!user && !onPublicRoute) {
       router.replace('/login');
-    } else if (user && first === 'login') {
-      // Sign-up sends the user to the right page after the profile is saved.
-      router.replace('/home');
     }
   }, [user, initializing, segments, router]);
 

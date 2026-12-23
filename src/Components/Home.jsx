@@ -128,9 +128,12 @@ export default function Home() {
     else navigate('/login', { state: { redirectTo: path } });
   };
 
+  // Event pages are public. Guests can open any published event.
+  const openEvent = (id) => navigate(`/event-details/${id}`);
+
   const toggleFavorite = async (event) => {
     if (!user) {
-      requireAuth(`/event-details/${event.id}`);
+      openEvent(event.id);
       return;
     }
     try {
@@ -295,7 +298,7 @@ export default function Home() {
                     matchLabel={personalized ? matchText(event) : ''}
                     isFavorite={favorites.includes(event.id)}
                     onToggleFavorite={user ? toggleFavorite : undefined}
-                    onOpen={() => requireAuth(`/event-details/${event.id}`)}
+                    onOpen={() => openEvent(event.id)}
                   />
                 </div>
               ))}
@@ -357,7 +360,7 @@ export default function Home() {
           <MediaCarousel
             slides={heroVideos}
             height={360}
-            onPressSlide={(slide) => slide?.eventId && requireAuth(`/event-details/${slide.eventId}`)}
+            onPressSlide={(slide) => slide?.eventId && openEvent(slide.eventId)}
           />
         </div>
       </section>

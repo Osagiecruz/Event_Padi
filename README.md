@@ -20,7 +20,7 @@ Both apps read the same collections in Firestore, so data created on one app app
 - **Saved and RSVP lists:** on the mobile Profile tab and the web Profile page.
 - **Community groups:** browse, search, join, leave and create groups. 6 starter groups are built in.
 - **Chat:** real-time direct messages between EventPadi users.
-- **Access control:** event, community, chat, create-event and profile pages need a signed-in user.
+- **Public event pages:** anyone can view a published event on the web and mobile without signing in. Sign-in is asked only for reserve, save, chat and questions. Event discovery, community, chat, create-event and profile pages still need a signed-in user.
 - **Account types:** at sign up a user picks **Event goer** or **Event organizer**. Only organizers can host events.
 - **Organizer verification:** an organizer sends their ID photo, ID number, phone number and event evidence for review. Before the form submits, the server checks that the ID number, ID type and legal name match the document text. The organizer must also take 3 live front-camera photos (straight, left, right). The server checks the head turn and compares the live face with the ID photo. An admin verifies or rejects them with a note.
 - **Event review:** every new event starts as **Pending review**. Only published events show in the public feed. The organizer follows the status in the organizer dashboard.

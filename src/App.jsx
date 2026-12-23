@@ -52,14 +52,9 @@ const App = () => (
                 </ProtectedRoute>
               }
             />
-            <Route
-              path="/event-details/:eventId"
-              element={
-                <ProtectedRoute>
-                  <EventDetails />
-                </ProtectedRoute>
-              }
-            />
+            {/* Public page: anyone can view a published event. Sign-in is asked
+                only for actions like reserve, save, chat or ask a question. */}
+            <Route path="/event-details/:eventId" element={<EventDetails />} />
             <Route
               path="/contact-chat"
               element={

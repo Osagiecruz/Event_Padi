@@ -1,27 +1,39 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   View,
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
 import { Text } from '../components/Type';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { signInWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import { authErrorMessage } from '../lib/api';
 import { Screen, Field, Button, Notice, Brand } from '../components/ui';
 import { useColors } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
+  const { user } = useAuth();
+  const params = useLocalSearchParams();
+  // Where to go after sign-in (for example, back to an event page).
+  const rawRedirect = typeof params.redirect === 'string' ? params.redirect : '';
+  const redirect = rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '';
+  const target = redirect || '/home';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  // A signed-in user who opens this page goes on to the target page.
+  useEffect(() => {
+    if (user) router.replace(target);
+  }, [user, router, target]);
 
   const handleLogin = async () => {
     setError('');
@@ -33,7 +45,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await signInWithEmailAndPassword(auth, email.trim(), password);
-      router.replace('/home');
+      router.replace(target);
     } catch (e) {
       setError(authErrorMessage(e));
     } finally {
@@ -101,13 +113,16 @@ export default function LoginPage() {
       <Button
         title="Back"
         variant="outline"
-        onPress={() => router.replace('/')}
+        onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
         style={{ marginTop: 10 }}
       />
 
       <View style={styles.footer}>
         <Text style={{ color: colors.muted }}>New to EventPadi? </Text>
-        <TouchableOpacity onPress={() => router.replace('/signup')} hitSlop={8}>
+        <TouchableOpacity
+          onPress={() => router.replace(redirect ? { pathname: '/signup', params: { redirect } } : '/signup')}
+          hitSlop={8}
+        >
           <Text style={{ color: colors.primary, fontWeight: '700' }}>Create an account</Text>
         </TouchableOpacity>
       </View>
