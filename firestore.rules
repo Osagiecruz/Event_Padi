@@ -91,20 +91,14 @@ service cloud.firestore {
         && request.resource.data.eventId is string
         && request.resource.data.status == 'going'
         && regId == request.resource.data.eventId + '__' + request.auth.uid
-        && (
-          // A free event (or a built-in sample event) needs no payment.
-          eventPrice(request.resource.data.eventId) == 0
-          // A paid event needs a confirmed Paystack payment for that price.
-          || (eventPrice(request.resource.data.eventId) > 0
-            && request.resource.data.get('payment', null) != null
-            && request.resource.data.payment.provider == 'paystack'
-            && request.resource.data.payment.status == 'paid'
-            && request.resource.data.payment.reference is string
-            && request.resource.data.payment.reference.size() > 0
-            && request.resource.data.payment.amount == eventPrice(request.resource.data.eventId))
-        );
-      // Paid tickets cannot be cancelled by the buyer.
-      allow delete: if isAdmin() || (isMe(resource.data.uid) && resource.data.get('payment', null) == null);
+        // Only free events (and built-in sample events) can be saved by the app.
+        // Paid tickets are saved by the server with a Firebase service account.
+        && eventPrice(request.resource.data.eventId) == 0
+        && request.resource.data.get('payment', null) == null;
+      // Paid tickets are saved by the server. Only an admin can remove them.
+      allow delete: if isAdmin() || (isMe(resource.data.uid)
+        && eventPrice(resource.data.eventId) == 0
+        && resource.data.get('payment', null) == null);
       allow update: if false;
     }
 

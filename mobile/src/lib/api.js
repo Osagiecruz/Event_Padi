@@ -271,7 +271,8 @@ export function registrationId(eventId, uid) {
   return `${eventId}__${uid}`;
 }
 
-export async function registerForEvent(event, user, name, userPhoto = '', payment = null) {
+// Free events only. Paid tickets are saved by the server (api/ticket-verify.js).
+export async function registerForEvent(event, user, name, userPhoto = '') {
   const uid = user.uid;
   const displayName = name || user.displayName || (user.email ? user.email.split('@')[0] : 'EventPadi user');
   const data = {
@@ -284,18 +285,6 @@ export async function registerForEvent(event, user, name, userPhoto = '', paymen
     status: 'going',
     createdAt: serverTimestamp(),
   };
-  // A paid ticket carries the payment that the server checked with Paystack.
-  if (payment) {
-    data.payment = {
-      provider: payment.provider || 'paystack',
-      reference: payment.reference || '',
-      amount: Number(payment.amount) || 0,
-      currency: payment.currency || 'NGN',
-      status: 'paid',
-      channel: payment.channel || '',
-      paidAt: payment.paidAt || new Date().toISOString(),
-    };
-  }
   await setDoc(doc(db, 'registrations', registrationId(event.id, uid)), data);
   await toggleListField(uid, 'rsvpEventIds', event.id, true);
   if (event.createdBy && event.createdBy !== uid) {
@@ -308,7 +297,7 @@ export async function registerForEvent(event, user, name, userPhoto = '', paymen
         type: 'registration',
         eventId: event.id,
         eventTitle: event.title || '',
-        message: `${displayName} ${payment ? 'bought a ticket' : 'reserved a spot'} for ${event.title}.`,
+        message: `${displayName} reserved a spot for ${event.title}.`,
         read: false,
         createdAt: serverTimestamp(),
       });

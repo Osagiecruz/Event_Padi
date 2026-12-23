@@ -1,16 +1,18 @@
 import { cors, verifyRequest } from '../server/cloud.js';
 import {
   hasPaystackKey,
+  hasTicketStore,
   paystackFetch,
   getEvent,
   metadataOf,
   paymentFromTransaction,
+  savePaidTicket,
 } from '../server/tickets.js';
 
 const PENDING_STATES = ['ongoing', 'pending', 'queued', 'processing'];
 
-// Checks one payment with Paystack. The app saves the ticket only when this
-// returns ok with a payment record.
+// Checks one payment with Paystack, then saves the paid ticket on the server
+// with a Firebase service account. The app cannot write paid tickets itself.
 export default async function handler(req, res) {
   cors(res);
   if (req.method === 'OPTIONS') return res.status(204).end();
@@ -31,7 +33,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Unknown payment.' });
   }
 
-  if (!hasPaystackKey()) {
+  if (!hasPaystackKey() || !hasTicketStore()) {
     return res.status(503).json({ error: 'Ticket payments are not set up yet. Try again later.' });
   }
 
@@ -68,11 +70,22 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'The payment amount does not match the ticket price.' });
     }
 
-    return res.status(200).json({
-      ok: true,
-      eventId,
-      payment: paymentFromTransaction(tx, event.price),
-    });
+    const payment = paymentFromTransaction(tx, event.price);
+    try {
+      await savePaidTicket({
+        uid: auth.uid,
+        email: auth.email || tx.customer?.email || '',
+        event,
+        payment,
+      });
+    } catch (saveError) {
+      console.error('Ticket save failed:', saveError?.message || saveError);
+      return res.status(502).json({
+        error: 'Your payment is confirmed, but your ticket was not saved yet. Check the payment again in a moment.',
+      });
+    }
+
+    return res.status(200).json({ ok: true, eventId, payment, saved: true });
   } catch (err) {
     console.error('Ticket verify failed:', err?.message || err);
     return res.status(502).json({ error: 'Could not check the payment right now. Try again in a moment.' });

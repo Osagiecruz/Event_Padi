@@ -69,7 +69,8 @@ export default function EventDetails() {
   const returnReference = searchParams.get('reference') || searchParams.get('trxref') || '';
 
   // Paystack sends the buyer back to this page with a reference. Check the
-  // payment with the server, then save the ticket.
+  // payment with the server. The server saves the ticket, then we add the
+  // event to the buyer's list so the app shows it.
   useEffect(() => {
     if (!event || !user || !returnReference || verifyStarted.current) return;
     verifyStarted.current = true;
@@ -86,13 +87,11 @@ export default function EventDetails() {
         }
         const alreadyGoing = (profile?.rsvpEventIds || []).includes(eventForTicket.id);
         if (!alreadyGoing) {
-          await registerForEvent(
-            eventForTicket,
-            user,
-            displayName || user.email,
-            profile?.photoURL || '',
-            result.payment
-          );
+          try {
+            await toggleListField(user.uid, 'rsvpEventIds', eventForTicket.id, true);
+          } catch {
+            // The ticket is saved on the server. The list updates on the next sign-in.
+          }
         }
         setNotice({ type: 'success', message: "Payment received. You're going! Your ticket is saved." });
       } catch (err) {

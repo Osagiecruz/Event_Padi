@@ -180,7 +180,8 @@ export default function EventDetailsScreen() {
     }
   };
 
-  // Ask the server to check the pending payment, then save the ticket.
+  // Ask the server to check the pending payment. The server saves the ticket,
+  // then we add the event to the buyer's list so the app shows it.
   const checkPendingPayment = async () => {
     if (!pendingReference || !user || checking) return;
     setChecking(true);
@@ -194,7 +195,11 @@ export default function EventDetailsScreen() {
       }
       const alreadyGoing = (profile?.rsvpEventIds || []).includes(event.id);
       if (!alreadyGoing) {
-        await registerForEvent(event, user, displayName || user.email, profile?.photoURL || '', result.payment);
+        try {
+          await toggleListField(user.uid, 'rsvpEventIds', event.id, true);
+        } catch {
+          // The ticket is saved on the server. The list updates on the next sign-in.
+        }
       }
       setPendingReference('');
       setNotice({ type: 'success', message: "Payment received. You're going! Your ticket is saved." });

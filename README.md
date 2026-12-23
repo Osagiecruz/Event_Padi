@@ -16,7 +16,7 @@ Both apps read the same collections in Firestore, so data created on one app app
 - **Accounts:** sign up, sign in, sign out, password reset, persistent session, edit name / city / bio. Google sign-in on the web (needs the provider enabled in Firebase).
 - **Discover events:** search, filter by category, city, free events and online events. 10 starter events are built in and always stay upcoming.
 - **Event details:** RSVP (reserve a spot), save to favourites, share, schedule, organizers, questions and answers.
-- **Paid tickets:** an event with a price above zero has a **Buy ticket** button. The buyer pays on the Paystack checkout page, then the server checks the payment and saves the ticket (`payment` on the registration). Free events keep the simple reserve button. The built-in sample events stay free to reserve. Buyers cannot cancel a paid ticket, and the organizer dashboard shows paid ticket sales and a Paid mark next to each buyer.
+- **Paid tickets:** an event with a price above zero has a **Buy ticket** button. The buyer pays on the Paystack checkout page, then the server checks the payment and saves the ticket with a Firebase service account (`payment` on the registration). Firestore rules do not let the app save or change a paid ticket, so a buyer cannot make a fake payment record. Free events keep the simple reserve button and are saved by the app. The built-in sample events stay free to reserve. Buyers cannot cancel a paid ticket, and the organizer dashboard shows paid ticket sales and a Paid mark next to each buyer.
 - **Host an event:** create a real event that is saved to Firestore and visible to everyone.
 - **Saved and RSVP lists:** on the mobile Profile tab and the web Profile page.
 - **Community groups:** browse, search, join, leave and create groups. 6 starter groups are built in.
@@ -56,9 +56,9 @@ The project `event-padi-6171c` is already wired in both apps (public client keys
    The rules in this repo are the new, stricter ones. They cover `users`, `events`, `registrations`, `notifications`, `discussions`, `groups` and `conversations`.
 5. **Files (Cloudinary, free plan, no card):** Firebase Storage is no longer used. Event photos and videos upload to the Cloudinary cloud `hbsafm3p` with the unsigned preset `eventpadi_media`. Verification documents are private: a small server function in [`api/`](./api) signs the upload and gives the owner or an admin a short-lived link (5 minutes). The function needs these Vercel environment variables: `CLOUDINARY_CLOUD_NAME=hbsafm3p`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` (and optionally `FIREBASE_PROJECT_ID`). Never put the API secret in the app code. The old `storage.rules` file was removed.
 
-6. **Paid tickets (Paystack):** create a Paystack account and copy the **secret key** from Paystack dashboard → Settings → API Keys & Webhooks. Add it in Vercel → your project → Settings → Environment Variables as `PAYSTACK_SECRET_KEY`. Optionally add `APP_URL` (your public web address, for example `https://eventpadi.vercel.app`) for the return link. Redeploy the site after you add the keys. Never put the secret key in the app code. The money goes to the Paystack account that owns the key. Paying organizers out is not part of this app yet.
+6. **Paid tickets (Paystack + service account):** create a Paystack account and copy the **secret key** from Paystack dashboard → Settings → API Keys & Webhooks. Add it in Vercel → your project → Settings → Environment Variables as `PAYSTACK_SECRET_KEY`. Next, open Firebase console → Project settings → Service accounts → **Generate new private key**. Paste the whole JSON key text as `FIREBASE_SERVICE_ACCOUNT` in Vercel (or the same JSON saved as base64 text). The payment check uses this key to save the paid ticket in Firestore. Optionally add `APP_URL` (your public web address, for example `https://eventpadi.vercel.app`) for the return link. Redeploy the site after you add the keys. Never put the secret key or the service account key in the app code. The money goes to the Paystack account that owns the key. Paying organizers out is not part of this app yet.
 
-After the first publish, publish `firestore.rules` again each time it changes. The current rules require a confirmed payment on paid events, so publish them before you sell tickets.
+After the first publish, publish `firestore.rules` again each time it changes. The current rules block app writes for paid events; the server saves paid tickets with the service account. Publish them before you sell tickets.
 
 ## Run the web app
 
@@ -71,7 +71,7 @@ npm run lint
 
 Optional env overrides (see [.env.example](./.env.example)): `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_FIREBASE_MEASUREMENT_ID`, `VITE_CLOUDINARY_CLOUD_NAME`, `VITE_CLOUDINARY_UPLOAD_PRESET`, `VITE_API_BASE_URL`.
 
-Deploying the web app to Vercel: framework preset **Vite**, build command `npm run build`, output directory `dist`. The functions in [`api/`](./api) deploy with the site and serve `/api/doc-upload-sign`, `/api/doc-link`, `/api/verify-organizer`, `/api/ticket-checkout` and `/api/ticket-verify`. Ticket checkout and payment checks need `PAYSTACK_SECRET_KEY` set in Vercel. The mobile app calls the same two ticket endpoints, so it needs `EXPO_PUBLIC_API_BASE_URL` set to the deployed site. The identity check uses `tesseract.js` for document text and `@vladmandic/face-api` with `sharp` for faces. It downloads the face models from a CDN, so the function needs internet access. `maxDuration` is 60 seconds. Private document upload only works after these functions are deployed with `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` set in Vercel.
+Deploying the web app to Vercel: framework preset **Vite**, build command `npm run build`, output directory `dist`. The functions in [`api/`](./api) deploy with the site and serve `/api/doc-upload-sign`, `/api/doc-link`, `/api/verify-organizer`, `/api/ticket-checkout` and `/api/ticket-verify`. Ticket checkout needs `PAYSTACK_SECRET_KEY`, and the payment check also needs `FIREBASE_SERVICE_ACCOUNT`, set in Vercel. The mobile app calls the same two ticket endpoints, so it needs `EXPO_PUBLIC_API_BASE_URL` set to the deployed site. The identity check uses `tesseract.js` for document text and `@vladmandic/face-api` with `sharp` for faces. It downloads the face models from a CDN, so the function needs internet access. `maxDuration` is 60 seconds. Private document upload only works after these functions are deployed with `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` set in Vercel.
 
 ## Run the mobile app
 
@@ -120,7 +120,8 @@ src/
 api/                      Vercel functions: doc-upload-sign, doc-link, verify-organizer,
                           ticket-checkout, ticket-verify
 server/cloud.js           token check and Cloudinary helpers for api/
-server/tickets.js         Paystack checkout, payment check and event price helpers
+server/tickets.js         Paystack checkout, payment check, paid ticket save and event price helpers
+server/firebaseAdmin.js   Firestore writes with the Firebase service account
 server/idRules.js         ID number, name and document text rules
 server/biometrics.js      OCR, face match and liveness pose checks
   Components/             Layout, Home, EventDiscovery, EventDetails, CreateEvent,
