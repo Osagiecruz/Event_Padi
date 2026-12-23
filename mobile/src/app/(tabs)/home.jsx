@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, TouchableOpacity, StyleSheet, ScrollView, Pressable, Image, Animated, Easing } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Screen, Avatar, SectionHeader, Loading, EmptyState } from '../../components/ui';
 import { Text } from '../../components/Type';
 import EventCard from '../../components/EventCard';
@@ -74,9 +75,15 @@ function PhotoHero({ slides, onPress, colors, styles }) {
             key={`${slide.url}-${i}`}
             style={[StyleSheet.absoluteFill, { opacity: values[i] || 0 }]}
           >
-            <Image source={{ uri: slide.url }} style={styles.heroImage} resizeMode="contain" />
+            <Image source={{ uri: slide.url }} style={styles.heroImage} resizeMode="cover" />
           </Animated.View>
         ))}
+        <LinearGradient
+          colors={['rgba(12,8,36,0.1)', 'rgba(12,8,36,0.55)', 'rgba(12,8,36,0.94)']}
+          locations={[0, 0.45, 1]}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
         {count > 1 ? (
           <View style={styles.heroDots} pointerEvents="none">
             {slides.map((slide, i) => (
@@ -93,53 +100,43 @@ function PhotoHero({ slides, onPress, colors, styles }) {
             {index + 1}/{count}
           </Text>
         </View>
-      </View>
 
-      <View style={styles.heroBody}>
-        <View style={styles.heroBadgeRow}>
-          <View style={[styles.heroBadge, { backgroundColor: `${color}22` }]}>
-            <View style={[styles.heroBadgeDot, { backgroundColor: color }]} />
-            <Text style={[styles.heroBadgeText, { color }]}>{current.category || 'Event'}</Text>
+        <View style={styles.heroOverlay}>
+          <View style={styles.heroBadgeRow}>
+            <View style={styles.heroBadge}>
+              <View style={[styles.heroBadgeDot, { backgroundColor: color }]} />
+              <Text style={styles.heroBadgeText}>{current.category || 'Event'}</Text>
+            </View>
+            {current.price !== undefined && current.price !== null ? (
+              <Text style={styles.heroPrice}>{formatPrice(current.price)}</Text>
+            ) : null}
           </View>
-          {current.price !== undefined && current.price !== null ? (
-            <Text style={styles.heroPrice}>{formatPrice(current.price)}</Text>
+          <Text style={styles.heroTitle} numberOfLines={2}>
+            {current.title}
+          </Text>
+          {current.location ? (
+            <View style={styles.heroMetaRow}>
+              <Ionicons name="location-outline" size={14} color="rgba(255,255,255,0.8)" />
+              <Text style={styles.heroMeta} numberOfLines={1}>
+                {current.location}
+              </Text>
+            </View>
           ) : null}
-        </View>
-        <Text style={styles.heroTitle} numberOfLines={2}>
-          {current.title}
-        </Text>
-        {current.location ? (
-          <View style={styles.heroMetaRow}>
-            <Ionicons name="location-outline" size={14} color={colors.muted} />
-            <Text style={styles.heroMeta} numberOfLines={1}>
-              {current.location}
-            </Text>
-          </View>
-        ) : null}
-        <View style={styles.heroFoot}>
-          <View style={styles.heroDateRow}>
-            <Ionicons name="calendar-outline" size={14} color={colors.primary} />
-            <Text style={styles.heroDate} numberOfLines={1}>
-              {dateText || 'Coming soon'}
-            </Text>
-          </View>
-          <View style={styles.heroCta}>
-            <Text style={styles.heroCtaText}>View details</Text>
-            <Ionicons name="arrow-forward" size={14} color="#fff" />
+          <View style={styles.heroFoot}>
+            <View style={styles.heroDateRow}>
+              <Ionicons name="calendar-outline" size={14} color="#fff" />
+              <Text style={styles.heroDate} numberOfLines={1}>
+                {dateText || 'Coming soon'}
+              </Text>
+            </View>
+            <View style={styles.heroCta}>
+              <Text style={styles.heroCtaText}>View details</Text>
+              <Ionicons name="arrow-forward" size={14} color="#18181B" />
+            </View>
           </View>
         </View>
       </View>
     </Pressable>
-  );
-}
-
-function Stat({ icon, value, label, colors, styles }) {
-  return (
-    <View style={styles.statBox}>
-      <Ionicons name={icon} size={15} color={colors.primary} />
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
-    </View>
   );
 }
 
@@ -181,11 +178,6 @@ export default function HomeScreen() {
     const picked = new Set(recommended.map((e) => e.id));
     return ranked.filter((e) => !picked.has(e.id)).slice(0, 6);
   }, [ranked, recommended]);
-
-  const cityCount = useMemo(
-    () => new Set(events.map((e) => e.city).filter(Boolean)).size,
-    [events]
-  );
 
   // Top photo carousel: every slide is a photo from an event. Each photo sits
   // in a dark box with its own details panel below, so text stays inside.
@@ -314,12 +306,6 @@ export default function HomeScreen() {
           );
         })}
       </ScrollView>
-
-      <View style={styles.statsRow}>
-        <Stat icon="calendar-outline" value={events.length} label="Upcoming" colors={colors} styles={styles} />
-        <Stat icon="location-outline" value={cityCount} label="Cities" colors={colors} styles={styles} />
-        <Stat icon="people-outline" value={groups.length} label="Groups" colors={colors} styles={styles} />
-      </View>
 
       {!interests.length ? (
         <TouchableOpacity style={styles.tuneCard} activeOpacity={0.9} onPress={() => router.push('/profile')}>
@@ -507,24 +493,24 @@ const createStyles = (colors) =>
       ...shadow,
     },
     heroCard: {
-      backgroundColor: colors.card,
+      backgroundColor: '#0f0b24',
       borderRadius: radius.lg,
       overflow: 'hidden',
-      borderWidth: 1,
-      borderColor: colors.border,
       ...shadow,
     },
     heroMedia: {
-      height: 214,
+      height: 300,
       backgroundColor: '#0f0b24',
       position: 'relative',
+      justifyContent: 'flex-end',
     },
     heroImage: { width: '100%', height: '100%' },
+    heroOverlay: { padding: 16 },
     heroDots: {
       position: 'absolute',
       left: 0,
       right: 0,
-      bottom: 12,
+      bottom: 10,
       flexDirection: 'row',
       justifyContent: 'center',
       alignItems: 'center',
@@ -549,22 +535,22 @@ const createStyles = (colors) =>
       paddingVertical: 4,
     },
     heroCounterText: { color: '#fff', fontSize: 11, fontWeight: '700', marginLeft: 4 },
-    heroBody: { padding: 15 },
     heroBadgeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
     heroBadge: {
       flexDirection: 'row',
       alignItems: 'center',
       alignSelf: 'flex-start',
+      backgroundColor: 'rgba(255,255,255,0.18)',
       borderRadius: radius.pill,
       paddingHorizontal: 10,
       paddingVertical: 4,
     },
     heroBadgeDot: { width: 6, height: 6, borderRadius: 3, marginRight: 6 },
-    heroBadgeText: { fontSize: 11, fontWeight: '700' },
-    heroPrice: { fontSize: 15, fontWeight: '800', color: colors.primary },
-    heroTitle: { fontSize: 19, fontWeight: '800', color: colors.text, lineHeight: 25 },
+    heroBadgeText: { fontSize: 11, fontWeight: '700', color: '#fff' },
+    heroPrice: { fontSize: 15, fontWeight: '800', color: '#fff' },
+    heroTitle: { fontSize: 21, fontWeight: '800', color: '#fff', lineHeight: 27 },
     heroMetaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
-    heroMeta: { flex: 1, fontSize: 12, color: colors.muted, marginLeft: 4 },
+    heroMeta: { flex: 1, fontSize: 12, color: 'rgba(255,255,255,0.8)', marginLeft: 4 },
     heroFoot: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -572,27 +558,28 @@ const createStyles = (colors) =>
       marginTop: 12,
       paddingTop: 12,
       borderTopWidth: 1,
-      borderTopColor: colors.border,
+      borderTopColor: 'rgba(255,255,255,0.18)',
     },
     heroDateRow: { flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 10 },
-    heroDate: { flex: 1, fontSize: 12, fontWeight: '600', color: colors.text, marginLeft: 5 },
+    heroDate: { flex: 1, fontSize: 12, fontWeight: '600', color: '#fff', marginLeft: 5 },
     heroCta: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: colors.primary,
+      backgroundColor: '#fff',
       borderRadius: radius.pill,
       paddingHorizontal: 12,
       paddingVertical: 7,
     },
-    heroCtaText: { color: '#fff', fontSize: 12, fontWeight: '700', marginRight: 4 },
-    cat: { alignItems: 'center', marginRight: 14, width: 66 },
+    heroCtaText: { color: '#18181B', fontSize: 12, fontWeight: '700', marginRight: 4 },
+    cat: { alignItems: 'center', marginRight: 16, width: 68 },
     catIcon: {
-      width: 56,
-      height: 56,
-      borderRadius: 18,
+      width: 58,
+      height: 58,
+      borderRadius: 29,
       overflow: 'hidden',
       marginBottom: 6,
       borderWidth: 1.5,
+      borderColor: colors.border,
       backgroundColor: colors.soft,
     },
     catShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(12,10,30,0.18)' },

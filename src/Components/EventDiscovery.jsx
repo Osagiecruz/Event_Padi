@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { Search, Plus, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { subscribeEvents, toggleListField } from '../lib/api';
@@ -9,13 +9,17 @@ import { Chip, EmptyState, PageLoader } from './ui';
 
 export default function EventDiscovery() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user, profile } = useAuth();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('All');
-  const [when, setWhen] = useState('any');
-  const [city, setCity] = useState('All Cities');
+  const paramCategory = searchParams.get('category');
+  const paramCity = searchParams.get('city');
+  const paramWhen = searchParams.get('when');
+  const [search, setSearch] = useState(searchParams.get('q') || '');
+  const [category, setCategory] = useState(CATEGORIES.some((c) => c.name === paramCategory) ? paramCategory : 'All');
+  const [when, setWhen] = useState(WHEN_FILTERS.some((w) => w.key === paramWhen) ? paramWhen : 'any');
+  const [city, setCity] = useState(CITIES.includes(paramCity) ? paramCity : 'All Cities');
   const [freeOnly, setFreeOnly] = useState(false);
   const [onlineOnly, setOnlineOnly] = useState(false);
   const [notice, setNotice] = useState('');

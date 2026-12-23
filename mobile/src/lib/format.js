@@ -51,10 +51,41 @@ export function toDate(value) {
 }
 
 // Calendar and map helpers shared by the web app and the mobile app.
+function parseClock(text) {
+  const m = String(text || '').trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([ap]m)?$/i);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = m[2] ? Number(m[2]) : 0;
+  const ampm = (m[3] || '').toLowerCase();
+  if (min > 59) return null;
+  if (ampm) {
+    if (h < 1 || h > 12) return null;
+    if (ampm === 'pm' && h !== 12) h += 12;
+    if (ampm === 'am' && h === 12) h = 0;
+  } else if (h > 23) {
+    return null;
+  }
+  return { h, min };
+}
+
+// Uses the event's own time range, for example "5:00 PM - 11:00 PM".
+// Falls back to a 2-hour window when the time cannot be read.
 function calendarRange(event) {
-  const start = new Date(event?.dateISO || '');
-  if (Number.isNaN(start.getTime())) return null;
-  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+  const base = new Date(event?.dateISO || '');
+  if (Number.isNaN(base.getTime())) return null;
+  const fallback = () => ({ start: base, end: new Date(base.getTime() + 2 * 60 * 60 * 1000) });
+  const raw = String(event?.time || '').trim();
+  if (!raw) return fallback();
+  const parts = raw.match(/^([^-–—]+?)\s*(?:-|–|—|\bto\b)\s*([^-–—]+?)$/i);
+  const startClock = parseClock(parts ? parts[1] : raw);
+  if (!startClock) return fallback();
+  const start = new Date(base);
+  start.setHours(startClock.h, startClock.min, 0, 0);
+  const endClock = parts ? parseClock(parts[2]) : null;
+  if (!endClock) return { start, end: new Date(start.getTime() + 2 * 60 * 60 * 1000) };
+  const end = new Date(start);
+  end.setHours(endClock.h, endClock.min, 0, 0);
+  if (end.getTime() <= start.getTime()) end.setDate(end.getDate() + 1);
   return { start, end };
 }
 
