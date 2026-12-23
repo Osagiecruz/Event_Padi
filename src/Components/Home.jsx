@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Search, Users, Heart, ArrowRight, CalendarDays, MapPin } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { subscribeEvents, toggleListField, eventLocation } from '../lib/api';
-import { coverFor, SEED_SLIDES, eventInterestScore, sortByInterests } from '../lib/catalog';
+import { coverFor, SEED_SLIDES, eventInterestScore, matchedInterestNames, sortByInterests } from '../lib/catalog';
 import EventCard from './EventCard';
 import MediaCarousel from './MediaCarousel';
 import { PageLoader } from './ui';
@@ -49,6 +49,10 @@ export default function Home() {
   );
   const personalized = interests.length > 0 && matchedCount > 0;
   const featured = personalized ? ranked.slice(0, 6) : events.slice(0, 3);
+  const matchText = (event) => {
+    const names = matchedInterestNames(event, interests);
+    return names.length ? `For you · ${names[0]}` : '';
+  };
 
   // Top photo carousel: photos from events, in their own box.
   const heroPhotos = useMemo(() => {
@@ -199,6 +203,7 @@ export default function Home() {
                 <div key={event.id} className="relative">
                   <EventCard
                     event={event}
+                    matchLabel={personalized ? matchText(event) : ''}
                     isFavorite={favorites.includes(event.id)}
                     onToggleFavorite={user ? toggleFavorite : undefined}
                     onOpen={() => requireAuth(`/event-details/${event.id}`)}

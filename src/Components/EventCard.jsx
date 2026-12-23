@@ -1,10 +1,10 @@
 import React from 'react';
-import { Calendar, MapPin, Heart } from 'lucide-react';
+import { Calendar, MapPin, Heart, Sparkles } from 'lucide-react';
 import { formatDate, formatPrice } from '../lib/format';
 import { eventLocation } from '../lib/api';
 import { coverFor } from '../lib/catalog';
 
-export default function EventCard({ event, onOpen, onToggleFavorite, isFavorite = false }) {
+export default function EventCard({ event, onOpen, onToggleFavorite, isFavorite = false, matchLabel = '' }) {
   const date = new Date(event.dateISO);
   const cover = event.coverImage || event.media?.find((m) => m.type === 'image')?.url || coverFor(event.category);
 
@@ -49,6 +49,12 @@ export default function EventCard({ event, onOpen, onToggleFavorite, isFavorite 
             {formatDate(event.dateISO, { day: 'numeric', month: 'short' })}
           </span>
         </div>
+
+        {matchLabel ? (
+          <span className="inline-flex items-center gap-1 self-start mb-2 bg-purple-50 text-purple-700 text-[11px] font-bold px-2 py-0.5 rounded-full">
+            <Sparkles className="w-3 h-3" /> {matchLabel}
+          </span>
+        ) : null}
 
         <h3 className="font-bold text-gray-900 leading-snug line-clamp-2">{event.title}</h3>
 

@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Search, Plus, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { subscribeEvents, toggleListField } from '../lib/api';
-import { CATEGORIES, CITIES, sortByInterests } from '../lib/catalog';
+import { CATEGORIES, CITIES, WHEN_FILTERS, matchesWhen, sortByInterests } from '../lib/catalog';
 import EventCard from './EventCard';
 import { Chip, EmptyState, PageLoader } from './ui';
 
@@ -14,6 +14,7 @@ export default function EventDiscovery() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
+  const [when, setWhen] = useState('any');
   const [city, setCity] = useState('All Cities');
   const [freeOnly, setFreeOnly] = useState(false);
   const [onlineOnly, setOnlineOnly] = useState(false);
@@ -32,6 +33,7 @@ export default function EventDiscovery() {
     const q = search.trim().toLowerCase();
     const list = events.filter((event) => {
       if (category !== 'All' && event.category !== category) return false;
+      if (!matchesWhen(event.dateISO, when)) return false;
       if (city !== 'All Cities') {
         if (city === 'Online' ? !event.isOnline : event.city !== city) return false;
       }
@@ -45,11 +47,12 @@ export default function EventDiscovery() {
     });
     // Matching interests come first. Every other event stays in the list too.
     return sortByInterests(list, interests);
-  }, [events, search, category, city, freeOnly, onlineOnly, interests]);
+  }, [events, search, category, when, city, freeOnly, onlineOnly, interests]);
 
   const clearFilters = () => {
     setSearch('');
     setCategory('All');
+    setWhen('any');
     setCity('All Cities');
     setFreeOnly(false);
     setOnlineOnly(false);
@@ -63,7 +66,7 @@ export default function EventDiscovery() {
     }
   };
 
-  const hasFilters = search || category !== 'All' || city !== 'All Cities' || freeOnly || onlineOnly;
+  const hasFilters = search || category !== 'All' || when !== 'any' || city !== 'All Cities' || freeOnly || onlineOnly;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -105,6 +108,17 @@ export default function EventDiscovery() {
             {CATEGORIES.map((c) => (
               <Chip key={c.name} active={category === c.name} onClick={() => setCategory(c.name)}>
                 {c.name}
+              </Chip>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">When</p>
+          <div className="flex flex-wrap gap-2">
+            {WHEN_FILTERS.map((w) => (
+              <Chip key={w.key} active={when === w.key} onClick={() => setWhen(w.key)}>
+                {w.label}
               </Chip>
             ))}
           </div>

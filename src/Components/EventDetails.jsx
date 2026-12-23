@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, Calendar, Clock, MapPin, Users, Heart, Share2, Building2, Ticket, CheckCircle2, MessageCircle, ShieldAlert,
+  Download, ExternalLink, Navigation, Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -9,11 +10,11 @@ import {
   registerForEvent, cancelRegistration, subscribeAttendees, requestConversation,
   EVENT_STATUS_LABEL, ORGANIZER_STATUS_LABEL,
 } from '../lib/api';
-import { formatDateLong, formatPrice, timeAgo } from '../lib/format';
+import { formatDateLong, formatPrice, timeAgo, googleCalendarUrl, calendarFile, mapsUrl } from '../lib/format';
 import { CATEGORY_COLORS } from '../theme';
 import EventCard from './EventCard';
 import MediaCarousel from './MediaCarousel';
-import { coverFor } from '../lib/catalog';
+import { coverFor, eventWhenLabel } from '../lib/catalog';
 import { Avatar, Button, EmptyState, Notice, PageLoader } from './ui';
 
 export default function EventDetails() {
@@ -80,6 +81,25 @@ export default function EventDetails() {
   const heroSlides = mediaItems.length
     ? mediaItems
     : [{ type: 'image', url: event.coverImage || coverFor(event.category) }];
+  const locationText = eventLocation(event);
+  const whenLabel = eventWhenLabel(event.dateISO);
+  const calendarLink = googleCalendarUrl(event, locationText);
+  const directionsLink = mapsUrl(event, locationText);
+
+  const downloadCalendar = () => {
+    const data = calendarFile(event, locationText);
+    if (!data) return;
+    const blob = new Blob([data], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${(event.title || 'event').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.ics`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setNotice({ type: 'success', message: 'Calendar file downloaded. Open it to save the event to your calendar.' });
+  };
 
   const toggleGoing = async () => {
     setNotice({ type: 'error', message: '' });
@@ -202,7 +222,14 @@ export default function EventDetails() {
         <div className="rounded-3xl p-6 sm:p-8 text-white mt-4" style={{ background: `linear-gradient(135deg, ${color}, #7C3AED)` }}>
           <div className="flex flex-col sm:flex-row sm:items-center gap-6">
           <div className="flex-1">
-            <span className="inline-block bg-white/20 px-3 py-1 rounded-full text-xs font-bold">{event.category}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-block bg-white/20 px-3 py-1 rounded-full text-xs font-bold">{event.category}</span>
+              {whenLabel ? (
+                <span className="inline-flex items-center gap-1.5 bg-white/20 px-3 py-1 rounded-full text-xs font-semibold">
+                  <Sparkles className="w-3.5 h-3.5" /> {whenLabel}
+                </span>
+              ) : null}
+            </div>
             <h1 className="text-3xl sm:text-4xl font-extrabold mt-3 leading-tight">{event.title}</h1>
             <div className="flex flex-wrap gap-x-5 gap-y-2 mt-4 text-sm text-white/90">
               <span className="flex items-center gap-1.5"><Calendar className="w-4 h-4" /> {formatDateLong(event.dateISO)}</span>
@@ -439,6 +466,44 @@ export default function EventDetails() {
               </p>
             </div>
           ) : null}
+
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-2.5">
+            <h3 className="font-bold text-gray-900">Plan your visit</h3>
+            {whenLabel ? (
+              <p className="text-sm text-gray-600 flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-purple-600" /> {whenLabel}
+              </p>
+            ) : null}
+            {calendarLink ? (
+              <a
+                href={calendarLink}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-between gap-2 w-full border border-gray-200 hover:border-purple-300 hover:bg-purple-50 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-gray-800 transition-colors"
+              >
+                <span className="flex items-center gap-2"><Calendar className="w-4 h-4 text-purple-600" /> Add to Google Calendar</span>
+                <ExternalLink className="w-3.5 h-3.5 text-gray-400" />
+              </a>
+            ) : null}
+            <button
+              onClick={downloadCalendar}
+              className="flex items-center justify-between gap-2 w-full border border-gray-200 hover:border-purple-300 hover:bg-purple-50 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-gray-800 transition-colors"
+            >
+              <span className="flex items-center gap-2"><Download className="w-4 h-4 text-purple-600" /> Save to phone calendar</span>
+              <span className="text-xs font-medium text-gray-400">.ics</span>
+            </button>
+            {directionsLink ? (
+              <a
+                href={directionsLink}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-between gap-2 w-full border border-gray-200 hover:border-purple-300 hover:bg-purple-50 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-gray-800 transition-colors"
+              >
+                <span className="flex items-center gap-2"><Navigation className="w-4 h-4 text-purple-600" /> Get directions</span>
+                <ExternalLink className="w-3.5 h-3.5 text-gray-400" />
+              </a>
+            ) : null}
+          </div>
 
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
             <h3 className="font-bold text-gray-900 mb-3">Location</h3>

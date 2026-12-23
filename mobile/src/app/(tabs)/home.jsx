@@ -9,7 +9,7 @@ import MediaCarousel from '../../components/MediaCarousel';
 import { radius, shadow, CATEGORY_COLORS } from '../../theme';
 import { useColors } from '../../context/ThemeContext';
 import { subscribeEvents, subscribeGroups, toggleListField, eventLocation } from '../../lib/api';
-import { CATEGORIES, SEED_SLIDES, coverFor, eventInterestScore, sortByInterests } from '../../lib/catalog';
+import { CATEGORIES, SEED_SLIDES, coverFor, eventInterestScore, matchedInterestNames, sortByInterests } from '../../lib/catalog';
 import { formatDate, formatPrice } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
 
@@ -246,6 +246,11 @@ export default function HomeScreen() {
     }));
   }, [ranked]);
 
+  const matchLabel = (event) => {
+    const names = matchedInterestNames(event, interests);
+    return names.length ? `For you · ${names[0]}` : '';
+  };
+
   const toggleFavorite = async (event) => {
     if (!user) return;
     const isFav = favorites.includes(event.id);
@@ -350,6 +355,7 @@ export default function HomeScreen() {
               <EventCard
                 key={event.id}
                 event={event}
+                matchLabel={matchLabel(event)}
                 compact
                 isFavorite={favorites.includes(event.id)}
                 onToggleFavorite={() => toggleFavorite(event)}
@@ -421,6 +427,7 @@ export default function HomeScreen() {
               <EventCard
                 key={event.id}
                 event={event}
+                matchLabel={matchLabel(event)}
                 compact
                 isFavorite={favorites.includes(event.id)}
                 onToggleFavorite={() => toggleFavorite(event)}

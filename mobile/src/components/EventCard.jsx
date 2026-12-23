@@ -14,7 +14,7 @@ import { formatDate, formatPrice } from '../lib/format';
 import { eventLocation } from '../lib/api';
 import { coverFor } from '../lib/catalog';
 
-export default function EventCard({ event, onPress, onToggleFavorite, isFavorite, compact = false }) {
+export default function EventCard({ event, onPress, onToggleFavorite, isFavorite, compact = false, matchLabel = '' }) {
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const color = CATEGORY_COLORS[event.category] || colors.primary;
@@ -45,6 +45,14 @@ export default function EventCard({ event, onPress, onToggleFavorite, isFavorite
       </View>
 
       <View style={{ padding: 14 }}>
+        {matchLabel ? (
+          <View style={styles.matchPill}>
+            <Ionicons name="sparkles" size={11} color={colors.primary} />
+            <Text style={styles.matchText} numberOfLines={1}>
+              {matchLabel}
+            </Text>
+          </View>
+        ) : null}
         <Text style={styles.title} numberOfLines={2}>
           {event.title}
         </Text>
@@ -114,6 +122,18 @@ const createStyles = (colors) =>
       paddingVertical: 4,
     },
     catBadgeText: { color: '#fff', fontSize: 11, fontWeight: '700' },
+    matchPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      backgroundColor: colors.soft,
+      borderRadius: radius.pill,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      marginBottom: 6,
+      maxWidth: '100%',
+    },
+    matchText: { fontSize: 10, fontWeight: '700', color: colors.primary, marginLeft: 3, flexShrink: 1 },
     title: { fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 8 },
     row: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
     meta: { fontSize: 12, color: colors.muted, marginLeft: 4, flexShrink: 1 },

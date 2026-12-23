@@ -49,3 +49,64 @@ export function toDate(value) {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : d;
 }
+
+// Calendar and map helpers shared by the web app and the mobile app.
+function calendarRange(event) {
+  const start = new Date(event?.dateISO || '');
+  if (Number.isNaN(start.getTime())) return null;
+  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+  return { start, end };
+}
+
+function icsDate(date) {
+  return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function escapeIcs(text = '') {
+  return String(text)
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
+}
+
+export function googleCalendarUrl(event, location = '') {
+  const range = calendarRange(event);
+  if (!range) return '';
+  const dates = `${icsDate(range.start)}/${icsDate(range.end)}`;
+  const details = `${event.description || ''}\n\nFound on EventPadi`.trim();
+  return (
+    'https://calendar.google.com/calendar/render?action=TEMPLATE' +
+    `&text=${encodeURIComponent(event.title || 'EventPadi event')}` +
+    `&dates=${encodeURIComponent(dates)}` +
+    `&details=${encodeURIComponent(details)}` +
+    `&location=${encodeURIComponent(location || '')}`
+  );
+}
+
+export function calendarFile(event, location = '') {
+  const range = calendarRange(event);
+  if (!range) return '';
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//EventPadi//Events//EN',
+    'BEGIN:VEVENT',
+    `UID:${event.id || Date.now()}@eventpadi`,
+    `DTSTAMP:${icsDate(new Date())}`,
+    `DTSTART:${icsDate(range.start)}`,
+    `DTEND:${icsDate(range.end)}`,
+    `SUMMARY:${escapeIcs(event.title || 'EventPadi event')}`,
+    `LOCATION:${escapeIcs(location)}`,
+    `DESCRIPTION:${escapeIcs(`${event.description || ''}\n\nFound on EventPadi`.trim())}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+}
+
+export function mapsUrl(event, location = '') {
+  if (!event || event.isOnline) return '';
+  const query = location || [event.venue, event.city].filter(Boolean).join(', ');
+  if (!query) return '';
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}

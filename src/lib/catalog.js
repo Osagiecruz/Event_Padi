@@ -67,6 +67,68 @@ export function sortByInterests(events = [], selected = []) {
     .map((item) => item.event);
 }
 
+// Names of the chosen interests that match one event. Cards use this to show
+// a small "For you" tag and explain why an event is recommended.
+export function matchedInterestNames(event, selected = []) {
+  if (!event || !selected?.length) return [];
+  const picked = INTERESTS.filter((item) => selected.includes(item.name));
+  const text = `${event.title || ''} ${event.description || ''} ${event.tag || ''} ${event.category || ''}`.toLowerCase();
+  return picked
+    .filter((item) => item.category.includes(event.category) || item.keywords.some((word) => text.includes(word)))
+    .map((item) => item.name);
+}
+
+// Time filters for Discover. They work with the user's interests, so matching
+// events still come first inside the chosen time range.
+export const WHEN_FILTERS = [
+  { key: 'any', label: 'Any time' },
+  { key: 'today', label: 'Today' },
+  { key: 'weekend', label: 'This weekend' },
+  { key: 'week', label: 'This week' },
+];
+
+export function eventDayDiff(dateISO) {
+  const date = new Date(dateISO);
+  if (Number.isNaN(date.getTime())) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const day = new Date(date);
+  day.setHours(0, 0, 0, 0);
+  return Math.round((day.getTime() - today.getTime()) / 86400000);
+}
+
+export function eventWhenLabel(dateISO) {
+  const diff = eventDayDiff(dateISO);
+  if (diff === null) return '';
+  if (diff < 0) return 'Past event';
+  if (diff === 0) return 'Happening today';
+  if (diff === 1) return 'Happening tomorrow';
+  if (diff <= 7) return `In ${diff} days`;
+  if (diff <= 14) return 'Next week';
+  return `In ${Math.ceil(diff / 7)} weeks`;
+}
+
+export function matchesWhen(dateISO, when = 'any') {
+  if (!when || when === 'any') return true;
+  const date = new Date(dateISO);
+  if (Number.isNaN(date.getTime())) return false;
+  const diff = eventDayDiff(dateISO);
+  if (when === 'today') return diff === 0;
+  if (when === 'week') return diff >= 0 && diff <= 7;
+  if (when === 'weekend') {
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+    if (now.getDay() === 0) return diff === 0;
+    const sat = new Date(now);
+    sat.setDate(sat.getDate() + ((6 - now.getDay() + 7) % 7));
+    const end = new Date(sat);
+    end.setDate(end.getDate() + 1);
+    end.setHours(23, 59, 59, 999);
+    return date.getTime() >= sat.getTime() && date.getTime() <= end.getTime();
+  }
+  return true;
+}
+
 
 // Real photos and videos used across the app. Every category has a cover photo
 // so cards and chips never fall back to generic emoji or icons.

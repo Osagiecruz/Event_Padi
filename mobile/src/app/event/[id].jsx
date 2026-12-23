@@ -9,6 +9,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Image,
+  Linking,
 } from 'react-native';
 import { Text } from '../../components/Type';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -18,7 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Avatar, Notice, EmptyState, Loading, Field, SectionHeader } from '../../components/ui';
 import EventCard from '../../components/EventCard';
 import MediaCarousel from '../../components/MediaCarousel';
-import { coverFor } from '../../lib/catalog';
+import { coverFor, eventWhenLabel } from '../../lib/catalog';
 import { radius, shadow, CATEGORY_COLORS } from '../../theme';
 import { useColors } from '../../context/ThemeContext';
 import {
@@ -33,7 +34,7 @@ import {
   requestConversation,
   EVENT_STATUS_LABEL,
 } from '../../lib/api';
-import { formatDateLong, formatPrice, timeAgo } from '../../lib/format';
+import { formatDateLong, formatPrice, timeAgo, googleCalendarUrl, mapsUrl } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
 
 export default function EventDetailsScreen() {
@@ -183,6 +184,19 @@ export default function EventDetailsScreen() {
   const heroSlides = mediaSlides.length
     ? mediaSlides
     : [{ type: 'image', url: event.coverImage || coverFor(event.category) }];
+  const locationText = eventLocation(event);
+  const whenLabel = eventWhenLabel(event.dateISO);
+  const calendarLink = googleCalendarUrl(event, locationText);
+  const directionsLink = mapsUrl(event, locationText);
+
+  const openLink = async (url) => {
+    if (!url) return;
+    try {
+      await Linking.openURL(url);
+    } catch (e) {
+      setNotice({ type: 'error', message: 'Could not open the link on this device.' });
+    }
+  };
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
@@ -211,8 +225,16 @@ export default function EventDetailsScreen() {
           </View>
 
           <View style={{ padding: 18 }}>
-            <View style={[styles.heroTag, { alignSelf: 'flex-start', backgroundColor: color + '1F', marginBottom: 10 }]}>
-              <Text style={{ color, fontWeight: '700', fontSize: 12 }}>{event.category}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
+              <View style={[styles.heroTag, { alignSelf: 'flex-start', backgroundColor: color + '1F', marginBottom: 0 }]}>
+                <Text style={{ color, fontWeight: '700', fontSize: 12 }}>{event.category}</Text>
+              </View>
+              {whenLabel ? (
+                <View style={styles.whenTag}>
+                  <Ionicons name="sparkles" size={11} color={colors.muted} />
+                  <Text style={styles.whenText}>{whenLabel}</Text>
+                </View>
+              ) : null}
             </View>
             <Text style={styles.title}>{event.title}</Text>
 
@@ -252,6 +274,26 @@ export default function EventDetailsScreen() {
               <TouchableOpacity onPress={() => router.push('/organizer')} hitSlop={8} style={{ marginTop: 10 }}>
                 <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>Open organizer dashboard →</Text>
               </TouchableOpacity>
+            ) : null}
+
+            {calendarLink || directionsLink ? (
+              <View style={styles.planCard}>
+                <Text style={styles.planTitle}>Plan your visit</Text>
+                {calendarLink ? (
+                  <TouchableOpacity style={styles.planBtn} onPress={() => openLink(calendarLink)} activeOpacity={0.85}>
+                    <Ionicons name="calendar-outline" size={17} color={colors.primary} />
+                    <Text style={styles.planBtnText}>Add to Google Calendar</Text>
+                    <Ionicons name="open-outline" size={15} color={colors.muted} />
+                  </TouchableOpacity>
+                ) : null}
+                {directionsLink ? (
+                  <TouchableOpacity style={styles.planBtn} onPress={() => openLink(directionsLink)} activeOpacity={0.85}>
+                    <Ionicons name="navigate-outline" size={17} color={colors.primary} />
+                    <Text style={styles.planBtnText}>Get directions</Text>
+                    <Ionicons name="open-outline" size={15} color={colors.muted} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
             ) : null}
 
             {/* Media */}
@@ -473,6 +515,34 @@ const createStyles = (colors) =>
       ...shadow,
     },
     statusLine: { color: colors.muted, fontSize: 13, fontWeight: '600', marginTop: 4 },
+    whenTag: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.soft,
+      borderRadius: radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      marginLeft: 8,
+    },
+    whenText: { color: colors.muted, fontWeight: '700', fontSize: 12, marginLeft: 4 },
+    planCard: {
+      backgroundColor: colors.card,
+      borderRadius: radius.lg,
+      padding: 14,
+      marginTop: 14,
+      ...shadow,
+    },
+    planTitle: { fontSize: 14, fontWeight: '800', color: colors.text, marginBottom: 4 },
+    planBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.soft,
+      borderRadius: radius.md,
+      paddingHorizontal: 12,
+      paddingVertical: 11,
+      marginTop: 8,
+    },
+    planBtnText: { flex: 1, marginLeft: 8, fontSize: 13, fontWeight: '700', color: colors.text },
     mediaBox: {
       width: 270,
       height: 170,
