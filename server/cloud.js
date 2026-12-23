@@ -100,7 +100,7 @@ export async function verifyRequest(req) {
   if (payload.iss !== `https://securetoken.google.com/${PROJECT_ID}`) return null;
   if (!payload.sub || payload.exp <= now || payload.iat > now + 60) return null;
 
-  return { uid: payload.sub, token };
+  return { uid: payload.sub, email: payload.email || '', token };
 }
 
 // Read the user's role from Firestore, using the user's own token and rules.

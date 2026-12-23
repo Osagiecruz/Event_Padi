@@ -35,6 +35,7 @@ import {
   EVENT_STATUS_LABEL,
 } from '../../lib/api';
 import { formatDateLong, formatPrice, timeAgo, googleCalendarUrl, mapsUrl } from '../../lib/format';
+import { startTicketCheckout, verifyTicketPayment } from '../../lib/tickets';
 import { useAuth } from '../../context/AuthContext';
 
 export default function EventDetailsScreen() {
@@ -50,6 +51,8 @@ export default function EventDetailsScreen() {
   const [question, setQuestion] = useState('');
   const [posting, setPosting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [pendingReference, setPendingReference] = useState('');
   const [notice, setNotice] = useState({ type: 'error', message: '' });
 
   useEffect(
@@ -91,6 +94,8 @@ export default function EventDetailsScreen() {
   const favorites = profile?.favoriteEventIds || [];
   const isGoing = going.includes(event?.id);
   const isFavorite = favorites.includes(event?.id);
+  // Paid events use the Paystack checkout. Built-in sample events stay free.
+  const isPaidEvent = event?.source === 'custom' && Number(event?.price) > 0;
   const isOwner = event?.createdBy && event.createdBy === user?.uid;
   const isPending = event?.status === 'pending';
   const isRejected = event?.status === 'rejected';
@@ -145,6 +150,58 @@ export default function EventDetailsScreen() {
       setNotice({ type: 'error', message: 'Could not save your reservation. Please try again.' });
     } finally {
       setBusy(false);
+    }
+  };
+
+  // Start the Paystack checkout page for a paid ticket in the phone browser.
+  // When the buyer returns, the Check payment button confirms the payment.
+  const buyTicket = async () => {
+    setNotice({ type: 'error', message: '' });
+    if (!user) return requireLogin();
+    if (isPending || isRejected) {
+      return setNotice({ type: 'error', message: 'This event is not published yet, so ticket sales are not open.' });
+    }
+    setBusy(true);
+    try {
+      const token = await user.getIdToken();
+      const result = await startTicketCheckout(token, event.id);
+      setPendingReference(result.reference || '');
+      try {
+        await Linking.openURL(result.authorizationUrl);
+        setNotice({ type: 'success', message: 'Finish the payment in your browser, then come back and tap "Check payment".' });
+      } catch {
+        setPendingReference('');
+        setNotice({ type: 'error', message: 'Could not open the payment page on this device.' });
+      }
+    } catch (e) {
+      setNotice({ type: 'error', message: e?.message || 'Could not start checkout. Please try again.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Ask the server to check the pending payment, then save the ticket.
+  const checkPendingPayment = async () => {
+    if (!pendingReference || !user || checking) return;
+    setChecking(true);
+    setNotice({ type: 'success', message: 'Checking your payment...' });
+    try {
+      const token = await user.getIdToken();
+      const result = await verifyTicketPayment(token, pendingReference);
+      if (!result.ok || !result.payment) {
+        setNotice({ type: 'error', message: result.error || 'We have not seen your payment yet. Finish the payment, then check again.' });
+        return;
+      }
+      const alreadyGoing = (profile?.rsvpEventIds || []).includes(event.id);
+      if (!alreadyGoing) {
+        await registerForEvent(event, user, displayName || user.email, profile?.photoURL || '', result.payment);
+      }
+      setPendingReference('');
+      setNotice({ type: 'success', message: "Payment received. You're going! Your ticket is saved." });
+    } catch (e) {
+      setNotice({ type: 'error', message: e?.message || 'Could not check your payment. Try again in a moment.' });
+    } finally {
+      setChecking(false);
     }
   };
 
@@ -279,17 +336,54 @@ export default function EventDetailsScreen() {
 
             <Notice type={notice.type} message={notice.message} onClose={() => setNotice({ type: 'error', message: '' })} />
 
+            {pendingReference && !isGoing ? (
+              <View style={styles.pendingBox}>
+                <Text style={styles.pendingText}>
+                  Paid in the browser? Tap below to confirm. Your ticket is saved as soon as the payment is confirmed.
+                </Text>
+                <Button
+                  title={checking ? 'Checking payment...' : 'Check payment'}
+                  icon="refresh-outline"
+                  small
+                  onPress={checkPendingPayment}
+                  loading={checking}
+                  style={{ alignSelf: 'flex-start', marginTop: 8 }}
+                />
+              </View>
+            ) : null}
+
             {!isPending && !isRejected ? (
-              <Button
-                title={isGoing ? "You're going · Tap to cancel" : 'Reserve your spot'}
-                icon={isGoing ? 'checkmark-circle' : 'ticket-outline'}
-                variant={isGoing ? 'outline' : 'primary'}
-                onPress={toggleGoing}
-                loading={busy}
-              />
+              isPaidEvent ? (
+                isGoing ? (
+                  <View style={styles.paidBadge}>
+                    <Ionicons name="checkmark-circle" size={18} color={colors.primary} />
+                    <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 14, marginLeft: 6 }}>
+                      You're going · Ticket paid
+                    </Text>
+                  </View>
+                ) : (
+                  <Button
+                    title={`Buy ticket · ${formatPrice(event.price)}`}
+                    icon="ticket-outline"
+                    onPress={buyTicket}
+                    loading={busy || checking}
+                  />
+                )
+              ) : (
+                <Button
+                  title={isGoing ? "You're going · Tap to cancel" : 'Reserve your spot'}
+                  icon={isGoing ? 'checkmark-circle' : 'ticket-outline'}
+                  variant={isGoing ? 'outline' : 'primary'}
+                  onPress={toggleGoing}
+                  loading={busy}
+                />
+              )
             ) : (
               <Text style={styles.statusLine}>{EVENT_STATUS_LABEL[event.status] || event.status}</Text>
             )}
+            {isPaidEvent && !isGoing ? (
+              <Text style={styles.paidHint}>Secure checkout by Paystack. Your ticket is saved after the payment is confirmed.</Text>
+            ) : null}
             {isOwner ? (
               <TouchableOpacity onPress={() => router.push('/organizer')} hitSlop={8} style={{ marginTop: 10 }}>
                 <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>Open organizer dashboard →</Text>
@@ -556,6 +650,23 @@ const createStyles = (colors) =>
       ...shadow,
     },
     statusLine: { color: colors.muted, fontSize: 13, fontWeight: '600', marginTop: 4 },
+    pendingBox: {
+      backgroundColor: colors.soft,
+      borderRadius: radius.md,
+      padding: 12,
+      marginBottom: 12,
+    },
+    pendingText: { color: colors.text, fontSize: 12, lineHeight: 17 },
+    paidBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.soft,
+      borderRadius: radius.md,
+      paddingVertical: 13,
+      paddingHorizontal: 14,
+    },
+    paidHint: { color: colors.muted, fontSize: 12, lineHeight: 17, textAlign: 'center', marginTop: 8 },
     whenTag: {
       flexDirection: 'row',
       alignItems: 'center',

@@ -28,6 +28,14 @@ service cloud.firestore {
         && myData().get('organizerStatus', '') == 'verified';
     }
 
+    // Ticket price in naira. The built-in sample events have no event document,
+    // so they count as free.
+    function eventPrice(eventId) {
+      return exists(/databases/$(database)/documents/events/$(eventId))
+        ? get(/databases/$(database)/documents/events/$(eventId)).data.get('price', 0)
+        : 0;
+    }
+
     // User profiles. Any signed in user can view them (needed for attendee
     // lists). Only the owner can edit their profile.
     // A user can switch to "organizer" and ask for verification.
@@ -82,8 +90,21 @@ service cloud.firestore {
       allow create: if isMe(request.resource.data.uid)
         && request.resource.data.eventId is string
         && request.resource.data.status == 'going'
-        && regId == request.resource.data.eventId + '__' + request.auth.uid;
-      allow delete: if isMe(resource.data.uid) || isAdmin();
+        && regId == request.resource.data.eventId + '__' + request.auth.uid
+        && (
+          // A free event (or a built-in sample event) needs no payment.
+          eventPrice(request.resource.data.eventId) == 0
+          // A paid event needs a confirmed Paystack payment for that price.
+          || (eventPrice(request.resource.data.eventId) > 0
+            && request.resource.data.get('payment', null) != null
+            && request.resource.data.payment.provider == 'paystack'
+            && request.resource.data.payment.status == 'paid'
+            && request.resource.data.payment.reference is string
+            && request.resource.data.payment.reference.size() > 0
+            && request.resource.data.payment.amount == eventPrice(request.resource.data.eventId))
+        );
+      // Paid tickets cannot be cancelled by the buyer.
+      allow delete: if isAdmin() || (isMe(resource.data.uid) && resource.data.get('payment', null) == null);
       allow update: if false;
     }
 

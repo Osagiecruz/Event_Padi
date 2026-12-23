@@ -271,10 +271,10 @@ export function registrationId(eventId, uid) {
   return `${eventId}__${uid}`;
 }
 
-export async function registerForEvent(event, user, name, userPhoto = '') {
+export async function registerForEvent(event, user, name, userPhoto = '', payment = null) {
   const uid = user.uid;
   const displayName = name || user.displayName || (user.email ? user.email.split('@')[0] : 'EventPadi user');
-  await setDoc(doc(db, 'registrations', registrationId(event.id, uid)), {
+  const data = {
     eventId: event.id,
     eventTitle: event.title || '',
     uid,
@@ -283,7 +283,20 @@ export async function registerForEvent(event, user, name, userPhoto = '') {
     userPhoto: userPhoto || user.photoURL || '',
     status: 'going',
     createdAt: serverTimestamp(),
-  });
+  };
+  // A paid ticket carries the payment that the server checked with Paystack.
+  if (payment) {
+    data.payment = {
+      provider: payment.provider || 'paystack',
+      reference: payment.reference || '',
+      amount: Number(payment.amount) || 0,
+      currency: payment.currency || 'NGN',
+      status: 'paid',
+      channel: payment.channel || '',
+      paidAt: payment.paidAt || new Date().toISOString(),
+    };
+  }
+  await setDoc(doc(db, 'registrations', registrationId(event.id, uid)), data);
   await toggleListField(uid, 'rsvpEventIds', event.id, true);
   if (event.createdBy && event.createdBy !== uid) {
     try {
@@ -295,7 +308,7 @@ export async function registerForEvent(event, user, name, userPhoto = '') {
         type: 'registration',
         eventId: event.id,
         eventTitle: event.title || '',
-        message: `${displayName} reserved a spot for ${event.title}.`,
+        message: `${displayName} ${payment ? 'bought a ticket' : 'reserved a spot'} for ${event.title}.`,
         read: false,
         createdAt: serverTimestamp(),
       });

@@ -72,10 +72,8 @@ export default function OrganizerDashboardScreen() {
   const totalRegistrations = registrations.length;
   const totalPublished = hosted.filter((e) => e.status === 'published').length;
   const totalPending = hosted.filter((e) => e.status === 'pending').length;
-  const ticketValue = registrations.reduce((sum, r) => {
-    const ev = hosted.find((e) => e.id === r.eventId);
-    return sum + (ev ? Number(ev.price) || 0 : 0);
-  }, 0);
+  // Money from tickets that were paid through the checkout.
+  const paidSales = registrations.reduce((sum, r) => sum + (Number(r.payment?.amount) || 0), 0);
   const unread = notifications.filter((n) => !n.read).length;
 
   if (loading) return <Loading label="Loading your dashboard..." />;
@@ -136,7 +134,7 @@ export default function OrganizerDashboardScreen() {
         <Stat styles={styles} colors={colors} icon="people-outline" label="Registrations" value={totalRegistrations} />
         <Stat styles={styles} colors={colors} icon="calendar-outline" label="Published" value={totalPublished} />
         <Stat styles={styles} colors={colors} icon="time-outline" label="In review" value={totalPending} />
-        <Stat styles={styles} colors={colors} icon="trending-up-outline" label="Ticket value" value={formatPrice(ticketValue)} />
+        <Stat styles={styles} colors={colors} icon="trending-up-outline" label="Paid sales" value={paidSales ? formatPrice(paidSales) : '₦0'} />
       </View>
 
       {verified ? (
@@ -186,6 +184,11 @@ export default function OrganizerDashboardScreen() {
                         <Text style={styles.attendeeName} numberOfLines={1}>{r.userName || 'EventPadi user'}</Text>
                         <Text style={styles.attendeeMeta} numberOfLines={1}>{r.userEmail || ''}</Text>
                       </View>
+                      {r.payment ? (
+                        <Text style={{ fontSize: 10, color: colors.success, fontWeight: '700', marginRight: 6 }}>
+                          Paid
+                        </Text>
+                      ) : null}
                       <Text style={styles.attendeeMeta}>{r.createdAt ? timeAgo(r.createdAt) : 'Just now'}</Text>
                     </View>
                   ))}

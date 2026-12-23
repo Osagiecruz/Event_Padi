@@ -60,12 +60,11 @@ export default function OrganizerDashboard() {
   const totalRegistrations = registrations.length;
   const totalPublished = hosted.filter((e) => e.status === 'published').length;
   const totalPending = hosted.filter((e) => e.status === 'pending').length;
-  const totalRevenue = useMemo(() => {
-    return registrations.reduce((sum, r) => {
-      const ev = hosted.find((e) => e.id === r.eventId);
-      return sum + (ev ? Number(ev.price) || 0 : 0);
-    }, 0);
-  }, [registrations, hosted]);
+  // Money from tickets that were paid through the checkout.
+  const totalPaid = useMemo(
+    () => registrations.reduce((sum, r) => sum + (Number(r.payment?.amount) || 0), 0),
+    [registrations]
+  );
 
   const unread = notifications.filter((n) => !n.read);
 
@@ -133,7 +132,7 @@ export default function OrganizerDashboard() {
         <StatCard icon={Users} label="Total registrations" value={totalRegistrations} />
         <StatCard icon={CalendarDays} label="Published events" value={totalPublished} />
         <StatCard icon={Clock} label="Waiting for review" value={totalPending} />
-        <StatCard icon={TrendingUp} label="Potential ticket value" value={formatPrice(totalRevenue)} />
+        <StatCard icon={TrendingUp} label="Paid ticket sales" value={totalPaid ? formatPrice(totalPaid) : '₦0'} />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -208,6 +207,11 @@ export default function OrganizerDashboard() {
                               <p className="text-sm font-semibold text-gray-900 truncate">{r.userName || 'EventPadi user'}</p>
                               <p className="text-xs text-gray-500 truncate">{r.userEmail || ''}</p>
                             </div>
+                            {r.payment ? (
+                              <span className="text-[11px] font-semibold text-emerald-600 flex-shrink-0 mr-2">
+                                Paid {formatPrice(r.payment.amount)}
+                              </span>
+                            ) : null}
                             <span className="text-[11px] text-gray-400 flex-shrink-0">{r.createdAt ? timeAgo(r.createdAt) : 'Just now'}</span>
                           </div>
                         ))}

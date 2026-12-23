@@ -16,6 +16,7 @@ Both apps read the same collections in Firestore, so data created on one app app
 - **Accounts:** sign up, sign in, sign out, password reset, persistent session, edit name / city / bio. Google sign-in on the web (needs the provider enabled in Firebase).
 - **Discover events:** search, filter by category, city, free events and online events. 10 starter events are built in and always stay upcoming.
 - **Event details:** RSVP (reserve a spot), save to favourites, share, schedule, organizers, questions and answers.
+- **Paid tickets:** an event with a price above zero has a **Buy ticket** button. The buyer pays on the Paystack checkout page, then the server checks the payment and saves the ticket (`payment` on the registration). Free events keep the simple reserve button. The built-in sample events stay free to reserve. Buyers cannot cancel a paid ticket, and the organizer dashboard shows paid ticket sales and a Paid mark next to each buyer.
 - **Host an event:** create a real event that is saved to Firestore and visible to everyone.
 - **Saved and RSVP lists:** on the mobile Profile tab and the web Profile page.
 - **Community groups:** browse, search, join, leave and create groups. 6 starter groups are built in.
@@ -55,7 +56,9 @@ The project `event-padi-6171c` is already wired in both apps (public client keys
    The rules in this repo are the new, stricter ones. They cover `users`, `events`, `registrations`, `notifications`, `discussions`, `groups` and `conversations`.
 5. **Files (Cloudinary, free plan, no card):** Firebase Storage is no longer used. Event photos and videos upload to the Cloudinary cloud `hbsafm3p` with the unsigned preset `eventpadi_media`. Verification documents are private: a small server function in [`api/`](./api) signs the upload and gives the owner or an admin a short-lived link (5 minutes). The function needs these Vercel environment variables: `CLOUDINARY_CLOUD_NAME=hbsafm3p`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` (and optionally `FIREBASE_PROJECT_ID`). Never put the API secret in the app code. The old `storage.rules` file was removed.
 
-After the first publish, publish `firestore.rules` again each time it changes.
+6. **Paid tickets (Paystack):** create a Paystack account and copy the **secret key** from Paystack dashboard → Settings → API Keys & Webhooks. Add it in Vercel → your project → Settings → Environment Variables as `PAYSTACK_SECRET_KEY`. Optionally add `APP_URL` (your public web address, for example `https://eventpadi.vercel.app`) for the return link. Redeploy the site after you add the keys. Never put the secret key in the app code. The money goes to the Paystack account that owns the key. Paying organizers out is not part of this app yet.
+
+After the first publish, publish `firestore.rules` again each time it changes. The current rules require a confirmed payment on paid events, so publish them before you sell tickets.
 
 ## Run the web app
 
@@ -68,7 +71,7 @@ npm run lint
 
 Optional env overrides (see [.env.example](./.env.example)): `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_FIREBASE_MEASUREMENT_ID`, `VITE_CLOUDINARY_CLOUD_NAME`, `VITE_CLOUDINARY_UPLOAD_PRESET`, `VITE_API_BASE_URL`.
 
-Deploying the web app to Vercel: framework preset **Vite**, build command `npm run build`, output directory `dist`. The functions in [`api/`](./api) deploy with the site and serve `/api/doc-upload-sign`, `/api/doc-link` and `/api/verify-organizer`. The identity check uses `tesseract.js` for document text and `@vladmandic/face-api` with `sharp` for faces. It downloads the face models from a CDN, so the function needs internet access. `maxDuration` is 60 seconds. Private document upload only works after these functions are deployed with `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` set in Vercel.
+Deploying the web app to Vercel: framework preset **Vite**, build command `npm run build`, output directory `dist`. The functions in [`api/`](./api) deploy with the site and serve `/api/doc-upload-sign`, `/api/doc-link`, `/api/verify-organizer`, `/api/ticket-checkout` and `/api/ticket-verify`. Ticket checkout and payment checks need `PAYSTACK_SECRET_KEY` set in Vercel. The mobile app calls the same two ticket endpoints, so it needs `EXPO_PUBLIC_API_BASE_URL` set to the deployed site. The identity check uses `tesseract.js` for document text and `@vladmandic/face-api` with `sharp` for faces. It downloads the face models from a CDN, so the function needs internet access. `maxDuration` is 60 seconds. Private document upload only works after these functions are deployed with `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` set in Vercel.
 
 ## Run the mobile app
 
@@ -114,8 +117,10 @@ src/
   lib/catalog.js          starter events, groups, categories
   lib/format.js           date, price and time helpers
   lib/upload.js           Cloudinary uploads (public media, private documents)
-api/                      Vercel functions: doc-upload-sign, doc-link, verify-organizer
+api/                      Vercel functions: doc-upload-sign, doc-link, verify-organizer,
+                          ticket-checkout, ticket-verify
 server/cloud.js           token check and Cloudinary helpers for api/
+server/tickets.js         Paystack checkout, payment check and event price helpers
 server/idRules.js         ID number, name and document text rules
 server/biometrics.js      OCR, face match and liveness pose checks
   Components/             Layout, Home, EventDiscovery, EventDetails, CreateEvent,
@@ -146,7 +151,7 @@ mobile/src/
 
 - `users/{uid}`: `displayName`, `email`, `city`, `bio`, `role` (`attendee` | `organizer` | `admin`), `organizerStatus` (`none` | `unverified` | `pending` | `verified` | `rejected`), `verification` (`legalName`, `phone`, `idType`, `idNumber`, `idDocumentUrl`, `organizationName`, `eventEvidence`, `eventEvidenceUrl`, `livenessUrls[]`, `check`, `submittedAt`), `verificationDecision`, `favoriteEventIds[]`, `rsvpEventIds[]`, `joinedGroupIds[]`
 - `events/{id}`: `title`, `category`, `emoji`, `dateISO`, `time`, `venue`, `city`, `description`, `price`, `isOnline`, `organizers[]`, `schedule[]`, `media[]` (`{type, url}`), `status` (`pending` | `published` | `rejected`), `reviewNote`, `createdBy`
-- `registrations/{eventId__uid}`: `eventId`, `eventTitle`, `uid`, `userName`, `userEmail`, `status: 'going'`, `createdAt`
+- `registrations/{eventId__uid}`: `eventId`, `eventTitle`, `uid`, `userName`, `userEmail`, `status: 'going'`, `createdAt`, and for paid tickets `payment` (`provider: 'paystack'`, `reference`, `amount` in naira, `currency: 'NGN'`, `status: 'paid'`, `channel`, `paidAt`)
 - `notifications/{id}`: `userId` (the organizer), `actorId`, `actorName`, `type`, `eventId`, `eventTitle`, `message`, `read`, `createdAt`
 - `groups/{id}`: `name`, `subtitle`, `description`, `emoji`, `category`, `rules[]`, `createdBy`
 - `discussions/{id}`: `eventId`, `authorId`, `authorName`, `text`, `createdAt`

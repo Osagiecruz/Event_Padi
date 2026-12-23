@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, Calendar, Clock, MapPin, Users, Heart, Share2, Building2, Ticket, CheckCircle2, MessageCircle, ShieldAlert,
   Download, ExternalLink, Navigation, Sparkles,
@@ -11,6 +11,7 @@ import {
   EVENT_STATUS_LABEL, ORGANIZER_STATUS_LABEL,
 } from '../lib/api';
 import { formatDateLong, formatPrice, timeAgo, googleCalendarUrl, calendarFile, mapsUrl } from '../lib/format';
+import { startTicketCheckout, verifyTicketPayment } from '../lib/tickets';
 import { CATEGORY_COLORS } from '../theme';
 import EventCard from './EventCard';
 import MediaCarousel from './MediaCarousel';
@@ -20,6 +21,7 @@ import { Avatar, Button, EmptyState, Notice, PageLoader } from './ui';
 export default function EventDetails() {
   const { eventId } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user, profile, displayName } = useAuth();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -29,7 +31,9 @@ export default function EventDetails() {
   const [tab, setTab] = useState('about');
   const [posting, setPosting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [notice, setNotice] = useState({ type: 'error', message: '' });
+  const verifyStarted = useRef(false);
 
   useEffect(() => subscribeEvents((list) => {
     setEvents(list);
@@ -62,6 +66,45 @@ export default function EventDetails() {
 
   const going = profile?.rsvpEventIds || [];
   const favorites = profile?.favoriteEventIds || [];
+  const returnReference = searchParams.get('reference') || searchParams.get('trxref') || '';
+
+  // Paystack sends the buyer back to this page with a reference. Check the
+  // payment with the server, then save the ticket.
+  useEffect(() => {
+    if (!event || !user || !returnReference || verifyStarted.current) return;
+    verifyStarted.current = true;
+    const eventForTicket = event;
+    const reference = returnReference;
+    (async () => {
+      setChecking(true);
+      setNotice({ type: 'success', message: 'Checking your payment...' });
+      try {
+        const token = await user.getIdToken();
+        const result = await verifyTicketPayment(token, reference);
+        if (!result.ok || !result.payment) {
+          throw new Error(result.error || 'We have not seen your payment yet. If you were charged, wait a moment and refresh.');
+        }
+        const alreadyGoing = (profile?.rsvpEventIds || []).includes(eventForTicket.id);
+        if (!alreadyGoing) {
+          await registerForEvent(
+            eventForTicket,
+            user,
+            displayName || user.email,
+            profile?.photoURL || '',
+            result.payment
+          );
+        }
+        setNotice({ type: 'success', message: "Payment received. You're going! Your ticket is saved." });
+      } catch (err) {
+        verifyStarted.current = false;
+        setNotice({ type: 'error', message: err?.message || 'Could not check your payment. Try again in a moment.' });
+      } finally {
+        setChecking(false);
+        // Remove the reference from the link so a refresh does not check it again.
+        navigate(`/event-details/${eventId}`, { replace: true });
+      }
+    })();
+  }, [event, user, profile, displayName, eventId, returnReference, navigate]);
 
   if (loading) return <PageLoader label="Loading event..." />;
 
@@ -84,6 +127,8 @@ export default function EventDetails() {
 
   const isGoing = going.includes(event.id);
   const isFavorite = favorites.includes(event.id);
+  // Paid events use the Paystack checkout. Built-in sample events stay free.
+  const isPaidEvent = event.source === 'custom' && Number(event.price) > 0;
   const isOwner = event.createdBy && event.createdBy === user?.uid;
   const isPending = event.status === 'pending';
   const isRejected = event.status === 'rejected';
@@ -140,6 +185,26 @@ export default function EventDetails() {
       }
     } catch {
       setNotice({ type: 'error', message: 'Could not save your reservation. Please try again.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Start the Paystack checkout page for a paid ticket. When the buyer pays,
+  // Paystack sends them back here with a reference.
+  const buyTicket = async () => {
+    setNotice({ type: 'error', message: '' });
+    if (!user) return requireLogin();
+    if (isPending || isRejected) {
+      return setNotice({ type: 'error', message: 'This event is not published yet, so ticket sales are not open.' });
+    }
+    setBusy(true);
+    try {
+      const token = await user.getIdToken();
+      const { authorizationUrl } = await startTicketCheckout(token, event.id);
+      window.location.assign(authorizationUrl);
+    } catch (err) {
+      setNotice({ type: 'error', message: err?.message || 'Could not start checkout. Please try again.' });
     } finally {
       setBusy(false);
     }
@@ -483,20 +548,45 @@ export default function EventDetails() {
               <p className="text-sm text-gray-600 mb-4">Sign in to reserve your spot.</p>
             )}
             {event.status !== 'pending' && event.status !== 'rejected' ? (
-              <Button
-                title={isGoing ? "You're going · Tap to cancel" : 'Reserve your spot'}
-                icon={isGoing ? CheckCircle2 : Ticket}
-                variant={isGoing ? 'outline' : 'primary'}
-                onClick={toggleGoing}
-                loading={busy}
-                className="w-full"
-              />
+              isPaidEvent ? (
+                isGoing ? (
+                  <Button
+                    title="You're going · Ticket paid"
+                    icon={CheckCircle2}
+                    variant="outline"
+                    disabled
+                    className="w-full"
+                  />
+                ) : (
+                  <Button
+                    title={`Buy ticket · ${formatPrice(event.price)}`}
+                    icon={Ticket}
+                    onClick={buyTicket}
+                    loading={busy || checking}
+                    className="w-full"
+                  />
+                )
+              ) : (
+                <Button
+                  title={isGoing ? "You're going · Tap to cancel" : 'Reserve your spot'}
+                  icon={isGoing ? CheckCircle2 : Ticket}
+                  variant={isGoing ? 'outline' : 'primary'}
+                  onClick={toggleGoing}
+                  loading={busy}
+                  className="w-full"
+                />
+              )
             ) : (
               <div className="flex items-center gap-2 text-sm text-gray-500">
                 <ShieldAlert className="w-4 h-4" />
                 {EVENT_STATUS_LABEL[event.status] || event.status}
               </div>
             )}
+            {isPaidEvent && !isGoing ? (
+              <p className="text-xs text-gray-500 mt-3 text-center">
+                Secure checkout by Paystack. Your ticket is saved after the payment is confirmed.
+              </p>
+            ) : null}
             {isOwner ? (
               <Link to="/organizer" className="block text-center mt-3 text-xs font-semibold text-purple-600 hover:text-purple-700">
                 Open organizer dashboard
