@@ -33,6 +33,7 @@ export default function EventDetails() {
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [notice, setNotice] = useState({ type: 'error', message: '' });
+  const [calendarOffer, setCalendarOffer] = useState(false);
   const verifyStarted = useRef(false);
 
   useEffect(() => subscribeEvents((list) => {
@@ -94,6 +95,7 @@ export default function EventDetails() {
           }
         }
         setNotice({ type: 'success', message: "Payment received. You're going! Your ticket is saved." });
+        setCalendarOffer(true);
       } catch (err) {
         verifyStarted.current = false;
         setNotice({ type: 'error', message: err?.message || 'Could not check your payment. Try again in a moment.' });
@@ -174,6 +176,7 @@ export default function EventDetails() {
     try {
       if (isGoing) {
         await cancelRegistration(event, user.uid);
+        setCalendarOffer(false);
         setNotice({ type: 'success', message: 'Reservation cancelled.' });
       } else {
         await registerForEvent(event, user, displayName || user.email, profile?.photoURL || '');
@@ -181,6 +184,7 @@ export default function EventDetails() {
           type: 'success',
           message: "You're going! Meet other attendees in the Attendees section below.",
         });
+        setCalendarOffer(true);
       }
     } catch {
       setNotice({ type: 'error', message: 'Could not save your reservation. Please try again.' });
@@ -331,6 +335,47 @@ export default function EventDetails() {
       </div>
 
       <Notice type={notice.type} message={notice.message} onClose={() => setNotice({ type: 'error', message: '' })} />
+
+      {/* Offered right after an RSVP or a paid ticket is confirmed. */}
+      {calendarOffer && calendarLink ? (
+        <div className="bg-white rounded-2xl border border-purple-200 shadow-sm p-4 sm:p-5 mb-6 flex flex-col md:flex-row md:items-center gap-4">
+          <div className="flex items-start gap-3 flex-1">
+            <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+              <Calendar className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="font-semibold text-gray-900">You're going! Add it to your calendar?</p>
+              <p className="text-sm text-gray-500 mt-0.5">
+                Save the date and get a reminder 1 day and 1 hour before it starts.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={calendarLink}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-700"
+            >
+              <Calendar className="w-4 h-4" /> Google Calendar
+            </a>
+            <button
+              type="button"
+              onClick={downloadCalendar}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+            >
+              <Download className="w-4 h-4" /> .ics file
+            </button>
+            <button
+              type="button"
+              onClick={() => setCalendarOffer(false)}
+              className="text-sm font-medium text-gray-500 hover:text-gray-700 px-2 py-2"
+            >
+              No thanks
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left */}

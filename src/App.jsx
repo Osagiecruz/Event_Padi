@@ -17,6 +17,7 @@ import OrganizerVerify from './Components/OrganizerVerify';
 import OrganizerDashboard from './Components/OrganizerDashboard';
 import OrganizerCheckIn from './Components/CheckIn';
 import Ticket from './Components/Ticket';
+import Notifications from './Components/Notifications';
 import Admin from './Components/Admin';
 import Signup from './Components/Signup';
 import Login from './Components/Login';
@@ -62,6 +63,14 @@ const App = () => (
               element={
                 <ProtectedRoute>
                   <Ticket />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/notifications"
+              element={
+                <ProtectedRoute>
+                  <Notifications />
                 </ProtectedRoute>
               }
             />

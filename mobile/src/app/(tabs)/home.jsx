@@ -9,7 +9,7 @@ import EventCard from '../../components/EventCard';
 import MediaCarousel from '../../components/MediaCarousel';
 import { radius, shadow, CATEGORY_COLORS } from '../../theme';
 import { useColors } from '../../context/ThemeContext';
-import { subscribeEvents, subscribeGroups, toggleListField, eventLocation } from '../../lib/api';
+import { subscribeEvents, subscribeGroups, toggleListField, eventLocation, subscribeNotifications } from '../../lib/api';
 import { CATEGORIES, SEED_SLIDES, coverFor, eventInterestScore, matchedInterestNames, sortByInterests } from '../../lib/catalog';
 import { formatDate, formatPrice } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
@@ -147,6 +147,7 @@ export default function HomeScreen() {
   const { user, profile, displayName } = useAuth();
   const [events, setEvents] = useState([]);
   const [groups, setGroups] = useState([]);
+  const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -160,6 +161,14 @@ export default function HomeScreen() {
       unsubGroups();
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setNotifications([]);
+      return undefined;
+    }
+    return subscribeNotifications(user.uid, setNotifications);
+  }, [user]);
 
   const favorites = profile?.favoriteEventIds || [];
   const joinedGroups = profile?.joinedGroupIds || [];
@@ -253,6 +262,8 @@ export default function HomeScreen() {
     }
   };
 
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
   if (loading) return <Loading label="Finding events for you..." />;
 
   return (
@@ -263,6 +274,19 @@ export default function HomeScreen() {
           <Text style={styles.hello}>Hello, {firstName}</Text>
           <Text style={styles.subhello}>What do you want to experience today?</Text>
         </View>
+        <TouchableOpacity
+          onPress={() => router.push('/notifications')}
+          hitSlop={8}
+          style={styles.bellBtn}
+          accessibilityLabel="Notifications"
+        >
+          <Ionicons name="notifications-outline" size={22} color={colors.text} />
+          {unreadCount > 0 ? (
+            <View style={styles.bellBadge}>
+              <Text style={styles.bellBadgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
+            </View>
+          ) : null}
+        </TouchableOpacity>
         <TouchableOpacity onPress={() => router.push('/profile')} hitSlop={8}>
           <Avatar name={displayName || 'U'} uri={profile?.photoURL} size={46} />
         </TouchableOpacity>
@@ -478,6 +502,30 @@ export default function HomeScreen() {
 const createStyles = (colors) =>
   StyleSheet.create({
     topRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6, marginBottom: 16 },
+    bellBtn: {
+      width: 42,
+      height: 42,
+      borderRadius: radius.pill,
+      backgroundColor: colors.card,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginRight: 10,
+    },
+    bellBadge: {
+      position: 'absolute',
+      top: 4,
+      right: 4,
+      minWidth: 16,
+      height: 16,
+      paddingHorizontal: 3,
+      borderRadius: 8,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    bellBadgeText: { color: '#fff', fontSize: 9, fontWeight: '800' },
     helloSmall: { fontSize: 11, fontWeight: '700', color: colors.primary, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 2 },
     hello: { fontSize: 26, fontWeight: '800', color: colors.text },
     subhello: { fontSize: 13, color: colors.muted, marginTop: 4 },

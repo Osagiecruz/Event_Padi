@@ -11,7 +11,7 @@ import { MAX_MESSAGE_LENGTH } from '../lib/chatCrypto';
 import { Avatar, EmptyState, Notice } from './ui';
 
 export default function ContactChat() {
-  const { user } = useAuth();
+  const { user, profile, displayName } = useAuth();
   const [searchParams] = useSearchParams();
   const initialCid = searchParams.get('cid');
 
@@ -101,7 +101,7 @@ export default function ContactChat() {
   const respond = async (cid, accept) => {
     setError('');
     try {
-      await respondToRequest(cid, accept);
+      await respondToRequest(cid, accept, { uid: user?.uid, name: displayName, photo: profile?.photoURL || user?.photoURL || '' });
       if (accept) setActiveCid(cid);
     } catch {
       setError('Could not answer the request. Please try again.');

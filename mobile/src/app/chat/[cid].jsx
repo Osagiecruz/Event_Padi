@@ -31,7 +31,7 @@ export default function ChatScreen() {
   const router = useRouter();
   const colors = useColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { user } = useAuth();
+  const { user, profile, displayName } = useAuth();
   const [convo, setConvo] = useState(null);
   const [loaded, setLoaded] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -88,7 +88,7 @@ export default function ChatScreen() {
   const respond = async (accept) => {
     setError('');
     try {
-      await respondToRequest(cid, accept);
+      await respondToRequest(cid, accept, { uid: user?.uid, name: displayName, photo: profile?.photoURL || user?.photoURL || '' });
     } catch (e) {
       setError('Could not answer the request. Please try again.');
     }

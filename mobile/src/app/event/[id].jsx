@@ -36,6 +36,7 @@ import {
 } from '../../lib/api';
 import { formatDateLong, formatPrice, timeAgo, googleCalendarUrl, mapsUrl } from '../../lib/format';
 import { startTicketCheckout, verifyTicketPayment } from '../../lib/tickets';
+import { enableReminders, syncEventReminders } from '../../lib/remindersNative';
 import { useAuth } from '../../context/AuthContext';
 
 export default function EventDetailsScreen() {
@@ -54,6 +55,8 @@ export default function EventDetailsScreen() {
   const [checking, setChecking] = useState(false);
   const [pendingReference, setPendingReference] = useState('');
   const [notice, setNotice] = useState({ type: 'error', message: '' });
+  const [calendarOffer, setCalendarOffer] = useState(false);
+  const [reminding, setReminding] = useState(false);
 
   useEffect(
     () =>
@@ -141,9 +144,11 @@ export default function EventDetailsScreen() {
     try {
       if (isGoing) {
         await cancelRegistration(event, user.uid);
+        setCalendarOffer(false);
         setNotice({ type: 'success', message: 'Reservation cancelled.' });
       } else {
         await registerForEvent(event, user, displayName || user.email, profile?.photoURL || '');
+        setCalendarOffer(true);
         setNotice({ type: 'success', message: "You're going! See who else is going in the Attendees section." });
       }
     } catch (e) {
@@ -202,6 +207,7 @@ export default function EventDetailsScreen() {
         }
       }
       setPendingReference('');
+      setCalendarOffer(true);
       setNotice({ type: 'success', message: "Payment received. You're going! Your ticket is saved." });
     } catch (e) {
       setNotice({ type: 'error', message: e?.message || 'Could not check your payment. Try again in a moment.' });
@@ -278,6 +284,29 @@ export default function EventDetailsScreen() {
     }
   };
 
+  // Turn on phone reminders and schedule them for this event right away.
+  const remindMe = async () => {
+    if (reminding) return;
+    setReminding(true);
+    try {
+      const result = await enableReminders();
+      if (!result.ok) {
+        setNotice({ type: 'error', message: result.message });
+        return;
+      }
+      const goingIds = Array.from(new Set([...(profile?.rsvpEventIds || []), event.id]));
+      await syncEventReminders(events, { ...profile, rsvpEventIds: goingIds });
+      setNotice({
+        type: 'success',
+        message: 'Reminders are on. We will remind you 1 day and 1 hour before this event.',
+      });
+    } catch {
+      setNotice({ type: 'error', message: 'Could not turn on reminders on this device.' });
+    } finally {
+      setReminding(false);
+    }
+  };
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -340,6 +369,44 @@ export default function EventDetailsScreen() {
             </View>
 
             <Notice type={notice.type} message={notice.message} onClose={() => setNotice({ type: 'error', message: '' })} />
+
+            {/* Offered right after an RSVP or a paid ticket is confirmed. */}
+            {calendarOffer && calendarLink ? (
+              <View style={styles.calendarOffer}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+                  <Text style={styles.calendarOfferTitle}>You're going! Add it to your calendar?</Text>
+                </View>
+                <Text style={styles.calendarOfferText}>
+                  Save the date and get a reminder 1 day and 1 hour before it starts.
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 10 }}>
+                  <Button
+                    title="Google Calendar"
+                    icon="calendar-outline"
+                    small
+                    onPress={() => openLink(calendarLink)}
+                    style={{ marginRight: 8, marginBottom: 8 }}
+                  />
+                  <Button
+                    title={reminding ? 'Turning on...' : 'Remind me'}
+                    icon="alarm-outline"
+                    small
+                    variant="outline"
+                    onPress={remindMe}
+                    loading={reminding}
+                    style={{ marginRight: 8, marginBottom: 8 }}
+                  />
+                  <Button
+                    title="No thanks"
+                    small
+                    variant="outline"
+                    onPress={() => setCalendarOffer(false)}
+                    style={{ marginBottom: 8 }}
+                  />
+                </View>
+              </View>
+            ) : null}
 
             {pendingReference && !isGoing ? (
               <View style={styles.pendingBox}>
@@ -673,6 +740,17 @@ const createStyles = (colors) =>
       marginBottom: 12,
     },
     pendingText: { color: colors.text, fontSize: 12, lineHeight: 17 },
+    calendarOffer: {
+      backgroundColor: colors.card,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      padding: 14,
+      marginBottom: 14,
+      ...shadow,
+    },
+    calendarOfferTitle: { fontSize: 14, fontWeight: '800', color: colors.text, marginLeft: 8, flex: 1 },
+    calendarOfferText: { fontSize: 12, color: colors.muted, marginTop: 6, lineHeight: 17 },
     paidBadge: {
       flexDirection: 'row',
       alignItems: 'center',

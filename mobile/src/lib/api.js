@@ -643,16 +643,62 @@ export async function ensureChatKeyPublished(uid) {
 // Open a chat about one event. The other user must accept the request first.
 // The rules refuse a read of a chat that does not exist yet, so a failed read
 // means "no chat yet" and the create below starts one.
+// Write one in-app notification for another user. Never blocks the main action.
+// The rules allow this only when actorId is the signed in user and userId differs.
+async function notifyUser({
+  userId,
+  actorId,
+  actorName = '',
+  actorPhoto = '',
+  type,
+  message,
+  eventId = '',
+  eventTitle = '',
+  conversationId = '',
+}) {
+  if (!userId || !actorId || userId === actorId) return;
+  try {
+    await addDoc(collection(db, 'notifications'), {
+      userId,
+      actorId,
+      actorName,
+      actorPhoto,
+      type,
+      message,
+      eventId,
+      eventTitle,
+      conversationId,
+      read: false,
+      createdAt: serverTimestamp(),
+    });
+  } catch {
+    // The main action is saved. A missed in-app notification is not fatal.
+  }
+}
+
 export async function requestConversation(event, fromUid, toUid, fromName = '') {
   const cid = conversationId(event.id, fromUid, toUid);
   const ref = doc(db, 'conversations', cid);
   let data = null;
+  let notify = false;
   try {
     const snap = await getDoc(ref);
     if (snap.exists()) data = snap.data();
   } catch {
     data = null;
   }
+
+  const tellOther = () =>
+    notifyUser({
+      userId: toUid,
+      actorId: fromUid,
+      actorName: fromName,
+      type: 'chat_request',
+      message: `${fromName || 'Someone'} wants to chat about ${event.title || 'an event'}.`,
+      eventId: event.id,
+      eventTitle: event.title || '',
+      conversationId: cid,
+    });
 
   if (data) {
     if (data.status === 'declined') {
@@ -663,7 +709,9 @@ export async function requestConversation(event, fromUid, toUid, fromName = '') 
         patch.requestedByName = fromName || '';
       }
       await updateDoc(ref, patch);
+      notify = true;
     }
+    if (notify) await tellOther();
     return cid;
   }
 
@@ -680,6 +728,7 @@ export async function requestConversation(event, fromUid, toUid, fromName = '') 
       updatedAt: serverTimestamp(),
       createdAt: serverTimestamp(),
     });
+    notify = true;
   } catch (err) {
     // Someone may have started the same chat at the same time. Use that one.
     let again = null;
@@ -697,17 +746,41 @@ export async function requestConversation(event, fromUid, toUid, fromName = '') 
         requestedByName: fromName || '',
         updatedAt: serverTimestamp(),
       });
+      notify = true;
     }
   }
+  if (notify) await tellOther();
   return cid;
 }
 
-export async function respondToRequest(cid, accept) {
+// Answer a chat request. `me` is the user who answers: { uid, name, photo }.
+// On accept, the requester gets an in-app notification.
+export async function respondToRequest(cid, accept, me = {}) {
+  let convo = null;
+  try {
+    const snap = await getDoc(doc(db, 'conversations', cid));
+    if (snap.exists()) convo = snap.data();
+  } catch {
+    convo = null;
+  }
   await updateDoc(doc(db, 'conversations', cid), {
     status: accept ? 'accepted' : 'declined',
     respondedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  if (accept && convo && convo.status === 'pending' && convo.requestedBy && me.uid) {
+    await notifyUser({
+      userId: convo.requestedBy,
+      actorId: me.uid,
+      actorName: me.name || '',
+      actorPhoto: me.photo || '',
+      type: 'chat_accepted',
+      message: `${me.name || 'Someone'} accepted your chat request${convo.eventTitle ? ` about ${convo.eventTitle}` : ''}.`,
+      eventId: convo.eventId || '',
+      eventTitle: convo.eventTitle || '',
+      conversationId: cid,
+    });
+  }
 }
 
 export function subscribeConversation(cid, onChange) {

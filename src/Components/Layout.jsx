@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Menu, X, LogOut, Moon, Sun, ShieldCheck, LayoutDashboard } from 'lucide-react';
+import { Menu, X, LogOut, Moon, Sun, ShieldCheck, LayoutDashboard, Bell } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { isAdminProfile, isOrganizerProfile } from '../lib/api';
+import { isAdminProfile, isOrganizerProfile, subscribeNotifications, subscribeEvents } from '../lib/api';
+import { showDueReminders } from '../lib/reminderRunner';
 import { Avatar, Brand } from './ui';
 
 const NAV = [
@@ -18,7 +19,45 @@ export default function Layout() {
   const { user, profile, displayName, signOut } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const [events, setEvents] = useState([]);
   const navigate = useNavigate();
+
+  // Unread notification count for the bell in the header.
+  useEffect(() => {
+    if (!user) {
+      setUnread(0);
+      return undefined;
+    }
+    return subscribeNotifications(user.uid, (list) =>
+      setUnread((list || []).filter((n) => !n.read).length)
+    );
+  }, [user]);
+
+  // Events feed for reminders and the list of saved / RSVP events.
+  useEffect(() => {
+    if (!user) {
+      setEvents([]);
+      return undefined;
+    }
+    return subscribeEvents(setEvents, undefined, user.uid);
+  }, [user]);
+
+  // Browser reminders fire while the site is open. The check runs often so a
+  // reminder is never more than a short time late.
+  useEffect(() => {
+    if (!user) return undefined;
+    const run = () => {
+      try {
+        showDueReminders(events, profile);
+      } catch {
+        // Reminders must never break the page.
+      }
+    };
+    run();
+    const timer = setInterval(run, 30000);
+    return () => clearInterval(timer);
+  }, [user, events, profile]);
 
   const admin = isAdminProfile(profile);
   const organizer = isOrganizerProfile(profile);
@@ -52,6 +91,21 @@ export default function Layout() {
           </nav>
 
           <div className="hidden md:flex items-center space-x-3">
+            {user ? (
+              <Link
+                to="/notifications"
+                className="relative p-2 rounded-xl text-gray-600 hover:bg-gray-100"
+                aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+                title="Notifications"
+              >
+                <Bell className="w-5 h-5" />
+                {unread > 0 ? (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-purple-600 text-white text-[10px] font-bold flex items-center justify-center">
+                    {unread > 9 ? '9+' : unread}
+                  </span>
+                ) : null}
+              </Link>
+            ) : null}
             <button
               onClick={toggleTheme}
               className="p-2 rounded-xl text-gray-600 hover:bg-gray-100"
@@ -89,6 +143,20 @@ export default function Layout() {
           </div>
 
           <div className="md:hidden flex items-center gap-1">
+            {user ? (
+              <Link
+                to="/notifications"
+                className="relative p-2 text-gray-700"
+                aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+              >
+                <Bell className="w-5 h-5" />
+                {unread > 0 ? (
+                  <span className="absolute top-1 right-1 min-w-[14px] h-3.5 px-0.5 rounded-full bg-purple-600 text-white text-[9px] font-bold flex items-center justify-center">
+                    {unread > 9 ? '9+' : unread}
+                  </span>
+                ) : null}
+              </Link>
+            ) : null}
             <button
               onClick={toggleTheme}
               className="p-2 text-gray-700"

@@ -70,7 +70,7 @@ function parseClock(text) {
 
 // Uses the event's own time range, for example "5:00 PM - 11:00 PM".
 // Falls back to a 2-hour window when the time cannot be read.
-function calendarRange(event) {
+export function calendarRange(event) {
   const base = new Date(event?.dateISO || '');
   if (Number.isNaN(base.getTime())) return null;
   const fallback = () => ({ start: base, end: new Date(base.getTime() + 2 * 60 * 60 * 1000) });

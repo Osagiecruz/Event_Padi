@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -12,6 +12,8 @@ import {
 import { Sora_700Bold, Sora_800ExtraBold } from '@expo-google-fonts/sora';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
+import { subscribeEvents } from '../lib/api';
+import { syncEventReminders } from '../lib/remindersNative';
 
 // Event pages are public. Anyone can look at a published event without an account.
 const PUBLIC_ROUTES = new Set(['index', 'login', 'signup', 'event']);
@@ -60,6 +62,7 @@ function RootNavigator() {
       <Stack.Screen name="organizer" />
       <Stack.Screen name="scan" />
       <Stack.Screen name="ticket/[eventId]" />
+      <Stack.Screen name="notifications" />
     </Stack>
   );
 }
@@ -94,11 +97,37 @@ export default function RootLayout() {
   );
 }
 
+// Keep the phone's scheduled event reminders in step with the saved list,
+// the RSVP list and the event details. Runs only when reminders are on.
+function ReminderSync() {
+  const { user, profile } = useAuth();
+  const [events, setEvents] = useState([]);
+
+  useEffect(() => {
+    if (!user) {
+      setEvents([]);
+      return undefined;
+    }
+    return subscribeEvents(setEvents, undefined, user.uid);
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    const timer = setTimeout(() => {
+      syncEventReminders(events, profile).catch(() => {});
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [user, events, profile]);
+
+  return null;
+}
+
 function RootWithStatusBar() {
   const { isDark } = useTheme();
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      <ReminderSync />
       <RootNavigator />
     </>
   );
