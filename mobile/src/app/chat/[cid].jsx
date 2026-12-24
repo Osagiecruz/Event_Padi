@@ -23,6 +23,7 @@ import {
   respondToRequest,
 } from '../../lib/api';
 import { formatTime, formatDate } from '../../lib/format';
+import { MAX_MESSAGE_LENGTH } from '../../lib/chatCrypto';
 import { useAuth } from '../../context/AuthContext';
 
 export default function ChatScreen() {
@@ -73,7 +74,11 @@ export default function ChatScreen() {
     try {
       await sendMessage(cid, user.uid, value);
     } catch (e) {
-      setError('Message not sent. Check your connection and try again.');
+      setError(
+        e?.code === 'chat/no-key' || e?.code === 'chat/too-long' || e?.code === 'chat/not-found'
+          ? e.message
+          : 'Message not sent. Check your connection and try again.'
+      );
       setText(value);
     } finally {
       setSending(false);
@@ -121,6 +126,11 @@ export default function ChatScreen() {
           </View>
         ) : null}
 
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingTop: 6, paddingHorizontal: 14 }}>
+          <Ionicons name="lock-closed" size={11} color={colors.success || '#059669'} />
+          <Text style={{ color: colors.muted, fontSize: 11, marginLeft: 4 }}>Messages are end-to-end encrypted</Text>
+        </View>
+
         {error ? (
           <View style={{ paddingHorizontal: 14, paddingTop: 8 }}>
             <Notice type="error" message={error} onClose={() => setError('')} />
@@ -147,7 +157,7 @@ export default function ChatScreen() {
             <Ionicons name="lock-closed-outline" size={13} color={colors.muted} />
             <Text style={{ color: colors.muted, fontWeight: '600', fontSize: 12, marginLeft: 6, flex: 1 }}>
               {convo.requestedBy === user.uid
-                ? `${otherName} declined your request. You cannot message them about this event.`
+                ? `${otherName} declined your request. Open the event and tap Message to ask again.`
                 : 'You declined this request.'}
             </Text>
           </View>
@@ -168,7 +178,9 @@ export default function ChatScreen() {
                 {showDate ? <Text style={styles.dateLabel}>{formatDate(item.createdAt)}</Text> : null}
                 <View style={[styles.msgRow, mine ? { justifyContent: 'flex-end' } : null]}>
                   <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
-                    <Text style={{ color: mine ? '#fff' : colors.text, fontSize: 14, lineHeight: 20 }}>{item.text}</Text>
+                    <Text style={{ color: mine ? '#fff' : colors.text, fontSize: 14, lineHeight: 20, fontStyle: item.locked ? 'italic' : 'normal' }}>
+                      {item.locked ? 'This message cannot be read on this device.' : item.text}
+                    </Text>
                     <Text style={{ color: mine ? '#DDD6FE' : colors.muted, fontSize: 10, marginTop: 4, alignSelf: 'flex-end' }}>
                       {formatTime(item.createdAt)}
                     </Text>
@@ -200,6 +212,7 @@ export default function ChatScreen() {
               onChangeText={setText}
               placeholder="Type a message..."
               placeholderTextColor={colors.muted}
+              maxLength={MAX_MESSAGE_LENGTH}
               multiline
             />
             <TouchableOpacity

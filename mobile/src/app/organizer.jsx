@@ -14,6 +14,7 @@ import { useColors } from '../context/ThemeContext';
 import { radius, shadow } from '../theme';
 import {
   subscribeEvents, subscribeOrganizerRegistrations, subscribeNotifications, markNotificationRead,
+  undoCheckInRegistration,
   isVerifiedOrganizer, EVENT_STATUS_LABEL,
 } from '../lib/api';
 import { formatDateLong, formatPrice, timeAgo } from '../lib/format';
@@ -32,6 +33,19 @@ export default function OrganizerDashboardScreen() {
   const [registrations, setRegistrations] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [error, setError] = useState('');
+
+  const undoCheckIn = async (eventId, uid, name = '') => {
+    setError('');
+    try {
+      await undoCheckInRegistration(eventId, uid);
+    } catch (e) {
+      setError(
+        e?.code === 'permission-denied'
+          ? 'You can only change check-ins for your own events.'
+          : `Could not undo the check-in for ${name || 'this guest'}. Try again.`
+      );
+    }
+  };
 
   const organizer = profile?.role === 'organizer' || profile?.role === 'admin';
   const verified = isVerifiedOrganizer(profile);
@@ -195,6 +209,15 @@ export default function OrganizerDashboardScreen() {
                         <Text style={{ fontSize: 10, color: colors.success, fontWeight: '700', marginRight: 6 }}>
                           Checked in
                         </Text>
+                      ) : null}
+                      {r.checkedInAt ? (
+                        <TouchableOpacity
+                          onPress={() => undoCheckIn(r.eventId, r.uid, r.userName)}
+                          activeOpacity={0.8}
+                          style={{ borderWidth: 1, borderColor: colors.primary, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, marginRight: 6 }}
+                        >
+                          <Text style={{ fontSize: 10, color: colors.primary, fontWeight: '700' }}>Undo</Text>
+                        </TouchableOpacity>
                       ) : null}
                       {r.payment ? (
                         <Text style={{ fontSize: 10, color: colors.success, fontWeight: '700', marginRight: 6 }}>

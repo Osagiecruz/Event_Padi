@@ -7,6 +7,7 @@ import {
   sendMessage, respondToRequest,
 } from '../lib/api';
 import { formatTime, formatDate, timeAgo } from '../lib/format';
+import { MAX_MESSAGE_LENGTH } from '../lib/chatCrypto';
 import { Avatar, EmptyState, Notice } from './ui';
 
 export default function ContactChat() {
@@ -85,8 +86,12 @@ export default function ContactChat() {
     setText('');
     try {
       await sendMessage(activeCid, user.uid, value);
-    } catch {
-      setError('Message not sent. Check your connection and try again.');
+    } catch (err) {
+      setError(
+        err?.code === 'chat/no-key' || err?.code === 'chat/too-long' || err?.code === 'chat/not-found'
+          ? err.message
+          : 'Message not sent. Check your connection and try again.'
+      );
       setText(value);
     } finally {
       setSending(false);
@@ -139,7 +144,7 @@ export default function ContactChat() {
         <h1 className="text-3xl font-extrabold text-gray-900">Chats</h1>
         <p className="text-gray-500 mt-1 text-sm flex items-center gap-1.5">
           <ShieldCheck className="w-4 h-4 text-purple-600" />
-          You can chat with people who are going to the same event as you. Requests need your approval.
+          You can chat with people who are going to the same event as you. Requests need your approval. Messages are end-to-end encrypted, so only you and the other person can read them.
         </p>
       </div>
 
@@ -272,6 +277,9 @@ export default function ContactChat() {
 
               <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#faf9fd]">
                 {error ? <Notice type="error" message={error} onClose={() => setError('')} /> : null}
+                <div className="flex items-center justify-center gap-1.5 text-[11px] text-gray-500">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Messages are end-to-end encrypted
+                </div>
                 {isReceiver ? (
                   <div className="rounded-xl bg-purple-50 border border-purple-100 p-3 text-xs text-gray-600">
                     {activeName} asked to message you about {activeConvo.eventTitle || 'the same event'}. Accept to reply. Decline to block this request.
@@ -279,7 +287,7 @@ export default function ContactChat() {
                 ) : null}
                 {activeConvo.status === 'declined' && activeConvo.requestedBy === user.uid ? (
                   <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700">
-                    {activeName} declined your request. You cannot message them for this event.
+                    {activeName} declined your request. Open the event and tap Message to ask again.
                   </div>
                 ) : null}
                 {activeConvo.status === 'declined' && activeConvo.requestedBy !== user.uid ? (
@@ -314,7 +322,9 @@ export default function ContactChat() {
                               mine ? 'bg-purple-600 text-white rounded-br-md' : 'bg-white border border-gray-200 text-gray-900 rounded-bl-md'
                             }`}
                           >
-                            <p className="text-sm whitespace-pre-wrap break-words">{msg.text}</p>
+                            <p className={`text-sm whitespace-pre-wrap break-words ${msg.locked ? 'italic opacity-80' : ''}`}>
+                              {msg.locked ? 'This message cannot be read on this device.' : msg.text}
+                            </p>
                             <p className={`text-[10px] mt-1 text-right ${mine ? 'text-purple-200' : 'text-gray-400'}`}>
                               {formatTime(msg.createdAt)}
                             </p>
@@ -333,6 +343,7 @@ export default function ContactChat() {
                     value={text}
                     onChange={(e) => setText(e.target.value)}
                     placeholder="Type a message..."
+                    maxLength={MAX_MESSAGE_LENGTH}
                     className="flex-1 px-4 py-2.5 border border-gray-300 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
                   />
                   <button

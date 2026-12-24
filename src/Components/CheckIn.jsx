@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Camera, CameraOff, CheckCircle2, QrCode, ShieldAlert, XCircle } from 'lucide-react';
+import { ArrowLeft, Camera, CameraOff, CheckCircle2, QrCode, RotateCcw, ShieldAlert, XCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
   subscribeEvents, subscribeOrganizerRegistrations, getRegistration, checkInRegistration,
+  undoCheckInRegistration,
 } from '../lib/api';
 import { parseTicketPayload } from '../lib/ticketPass';
 import { formatPrice, timeAgo } from '../lib/format';
@@ -142,6 +143,9 @@ export default function CheckIn() {
             tone: 'info',
             title: 'Already checked in',
             message: `Checked in ${timeAgo(reg.checkedInAt)}. Do not let this person in again.`,
+            eventId: ticket.eventId,
+            uid: ticket.uid,
+            canUndo: true,
             ...base,
           });
           return;
@@ -151,6 +155,9 @@ export default function CheckIn() {
           tone: 'success',
           title: 'Checked in',
           message: reg.payment ? `Paid ticket · ${formatPrice(reg.payment.amount)}` : 'Free reservation',
+          eventId: ticket.eventId,
+          uid: ticket.uid,
+          canUndo: true,
           ...base,
         });
       } catch (err) {
@@ -170,6 +177,31 @@ export default function CheckIn() {
   );
 
   decodeRef.current = handleDecode;
+
+  // Reverse a wrong check-in. The guest can then be scanned again.
+  const undoCheckIn = async (eventId, uid, name = '') => {
+    if (working || !eventId || !uid) return;
+    setWorking(true);
+    try {
+      await undoCheckInRegistration(eventId, uid);
+      setResult({
+        tone: 'info',
+        title: 'Check-in undone',
+        message: `${name || 'This guest'} is no longer checked in. You can scan the ticket again.`,
+      });
+    } catch (err) {
+      setResult({
+        tone: 'error',
+        title: 'Could not undo check-in',
+        message:
+          err?.code === 'permission-denied'
+            ? 'You can only change check-ins for your own events.'
+            : 'Check your connection and try again.',
+      });
+    } finally {
+      setWorking(false);
+    }
+  };
 
   const startCamera = async () => {
     setCameraError('');
@@ -328,6 +360,16 @@ export default function CheckIn() {
                   </div>
                 </div>
               ) : null}
+              {result.canUndo && result.eventId && result.uid ? (
+                <button
+                  type="button"
+                  onClick={() => undoCheckIn(result.eventId, result.uid, result.name)}
+                  disabled={working}
+                  className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/80 border border-current text-xs font-semibold hover:bg-white disabled:opacity-60"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> {working ? 'Undoing...' : 'Undo check-in'}
+                </button>
+              ) : null}
             </div>
           </div>
         </div>
@@ -404,6 +446,14 @@ export default function CheckIn() {
                   </p>
                 </div>
                 <span className="text-xs text-gray-400 flex-shrink-0">{r.checkedInAt ? timeAgo(r.checkedInAt) : ''}</span>
+                <button
+                  type="button"
+                  onClick={() => undoCheckIn(r.eventId, r.uid, r.userName)}
+                  disabled={working}
+                  className="text-xs font-semibold text-purple-700 hover:text-purple-900 border border-purple-200 hover:bg-purple-50 px-2.5 py-1 rounded-lg flex-shrink-0 disabled:opacity-60"
+                >
+                  Undo
+                </button>
               </div>
             ))}
           </div>

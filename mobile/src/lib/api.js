@@ -18,6 +18,14 @@ import { db } from './firebase';
 import { SEED_EVENTS, SEED_GROUPS, coverFor } from './catalog';
 import { toDate } from './format';
 import { makeTicketCode } from './ticketPass';
+import {
+  ENCRYPTED_TEXT,
+  MAX_MESSAGE_LENGTH,
+  ensureChatDevice,
+  encryptForDevices,
+  decryptEnvelope,
+  deviceKeysFromMap,
+} from './chatCrypto';
 
 /* ---------------- Roles ---------------- */
 
@@ -349,6 +357,14 @@ export async function checkInRegistration(eventId, uid, organizerUid) {
   });
 }
 
+// The organizer reverses a wrong check-in. The registration stays.
+export async function undoCheckInRegistration(eventId, uid) {
+  await updateDoc(doc(db, 'registrations', registrationId(eventId, uid)), {
+    checkedInAt: null,
+    checkedInBy: null,
+  });
+}
+
 export async function cancelRegistration(event, uid) {
   try {
     await deleteDoc(doc(db, 'registrations', registrationId(event.id, uid)));
@@ -612,6 +628,18 @@ export function subscribeUsers(onChange) {
   );
 }
 
+// Save this device's public chat key on the user profile. Runs on sign in.
+export async function ensureChatKeyPublished(uid) {
+  if (!uid) return null;
+  const device = await ensureChatDevice();
+  const snap = await getDoc(doc(db, 'users', uid));
+  const keys = (snap.exists() && snap.data()?.chatKeys) || {};
+  if (keys[device.deviceId] !== device.public) {
+    await updateDoc(doc(db, 'users', uid), { [`chatKeys.${device.deviceId}`]: device.public });
+  }
+  return device;
+}
+
 // Open a chat about one event. The other user must accept the request first.
 export async function requestConversation(event, fromUid, toUid, fromName = '') {
   const cid = conversationId(event.id, fromUid, toUid);
@@ -620,12 +648,13 @@ export async function requestConversation(event, fromUid, toUid, fromName = '') 
   if (snap.exists()) {
     const data = snap.data();
     if (data.status === 'declined') {
-      await updateDoc(ref, {
-        status: 'pending',
-        requestedBy: fromUid,
-        requestedByName: fromName,
-        updatedAt: serverTimestamp(),
-      });
+      // Try again. The person who asks now becomes the requester.
+      const patch = { status: 'pending', updatedAt: serverTimestamp() };
+      if (data.requestedBy !== fromUid) {
+        patch.requestedBy = fromUid;
+        patch.requestedByName = fromName || '';
+      }
+      await updateDoc(ref, patch);
     }
     return cid;
   }
@@ -682,32 +711,87 @@ export function subscribeConversations(uid, onChange) {
   );
 }
 
+// Messages with an `enc` envelope are locked. This device opens them.
+// Older plain text messages are shown as they are.
 export function subscribeMessages(cid, onChange) {
   return onSnapshot(
     collection(db, 'conversations', cid, 'messages'),
-    (snap) => {
-      const list = snap.docs
-        .map((d) => {
+    async (snap) => {
+      const list = await Promise.all(
+        snap.docs.map(async (d) => {
           const data = d.data();
-          return { id: d.id, ...data, createdAt: toDate(data.createdAt) };
+          if (!data.enc) {
+            return { id: d.id, ...data, locked: false, createdAt: toDate(data.createdAt) };
+          }
+          const plain = await decryptEnvelope(data.enc);
+          return {
+            id: d.id,
+            ...data,
+            text: plain == null ? '' : plain,
+            locked: plain == null,
+            createdAt: toDate(data.createdAt),
+          };
         })
-        .sort((a, b) => (a.createdAt?.getTime() || 0) - (b.createdAt?.getTime() || 0));
+      );
+      list.sort((a, b) => (a.createdAt?.getTime() || 0) - (b.createdAt?.getTime() || 0));
       onChange(list);
     },
     () => onChange([])
   );
 }
 
+// The text is locked on this device before it is saved. Firestore only gets
+// the locked envelope, so nobody else can read the message.
 export async function sendMessage(cid, senderId, text) {
-  const trimmed = text.trim();
+  const trimmed = String(text || '').trim();
   if (!trimmed) return;
+  if (trimmed.length > MAX_MESSAGE_LENGTH) {
+    const err = new Error(`Messages can be up to ${MAX_MESSAGE_LENGTH} characters.`);
+    err.code = 'chat/too-long';
+    throw err;
+  }
+  const convoSnap = await getDoc(doc(db, 'conversations', cid));
+  if (!convoSnap.exists()) {
+    const err = new Error('Chat not found.');
+    err.code = 'chat/not-found';
+    throw err;
+  }
+  const participants = convoSnap.data().participants || [];
+  const otherUid = participants.find((p) => p !== senderId);
+  if (!otherUid) {
+    const err = new Error('Chat not found.');
+    err.code = 'chat/not-found';
+    throw err;
+  }
+  await ensureChatKeyPublished(senderId).catch(() => {});
+  const [mySnap, otherSnap] = await Promise.all([
+    getDoc(doc(db, 'users', senderId)),
+    getDoc(doc(db, 'users', otherUid)),
+  ]);
+  const myKeys = deviceKeysFromMap(mySnap.exists() ? mySnap.data()?.chatKeys : null);
+  const otherKeys = deviceKeysFromMap(otherSnap.exists() ? otherSnap.data()?.chatKeys : null);
+  if (myKeys.length === 0 || otherKeys.length === 0) {
+    const err = new Error(
+      'This chat is not locked yet. Ask the other person to open EventPadi, then try again.'
+    );
+    err.code = 'chat/no-key';
+    throw err;
+  }
+  const allKeys = [...myKeys, ...otherKeys];
+  const enc = await encryptForDevices(trimmed, allKeys);
+  if (!enc || !enc.c || Object.keys(enc.k).length === 0) {
+    const err = new Error('Could not lock your message. Please try again.');
+    err.code = 'chat/encrypt-failed';
+    throw err;
+  }
   await addDoc(collection(db, 'conversations', cid, 'messages'), {
     senderId,
-    text: trimmed,
+    text: ENCRYPTED_TEXT,
+    enc,
     createdAt: serverTimestamp(),
   });
   await updateDoc(doc(db, 'conversations', cid), {
-    lastMessage: trimmed,
+    lastMessage: 'Encrypted message',
     lastSenderId: senderId,
     updatedAt: serverTimestamp(),
   });

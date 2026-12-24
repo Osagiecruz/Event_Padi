@@ -226,7 +226,7 @@ export default function EventDetailsScreen() {
       const cid = await requestConversation(event, user.uid, attendee.uid, displayName || user.email);
       router.push(`/chat/${cid}`);
     } catch (e) {
-      setNotice({ type: 'error', message: 'Could not open a chat request. Please try again.' });
+      setNotice({ type: 'error', message: 'Could not open a chat request. Make sure you are going to this event, then try again.' });
     }
   };
 
@@ -509,10 +509,12 @@ export default function EventDetailsScreen() {
                     <Text style={styles.personRole}>Going{a.createdAt ? ` · ${timeAgo(a.createdAt)}` : ''}</Text>
                   </View>
                   {user && a.uid !== user.uid ? (
-                    <TouchableOpacity style={styles.msgBtn} onPress={() => messageAttendee(a)} activeOpacity={0.85}>
-                      <Ionicons name="chatbubble-outline" size={14} color={colors.primary} />
-                      <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 12, marginLeft: 4 }}>Message</Text>
-                    </TouchableOpacity>
+                    isGoing ? (
+                      <TouchableOpacity style={styles.msgBtn} onPress={() => messageAttendee(a)} activeOpacity={0.85}>
+                        <Ionicons name="chatbubble-outline" size={14} color={colors.primary} />
+                        <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 12, marginLeft: 4 }}>Message</Text>
+                      </TouchableOpacity>
+                    ) : null
                   ) : (
                     <Text style={styles.personRole}>You</Text>
                   )}

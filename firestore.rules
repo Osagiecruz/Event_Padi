@@ -99,15 +99,23 @@ service cloud.firestore {
       allow delete: if isAdmin() || (isMe(resource.data.uid)
         && eventPrice(resource.data.eventId) == 0
         && resource.data.get('payment', null) == null);
-      // Door check-in. The organizer of the event can only set the check-in
-      // fields, once. No other field can be changed by the app.
+      // Door check-in and undo. The organizer of the event can only change the
+      // check-in fields. A check-in can be set once, then cleared once.
+      // No other field can be changed by the app.
       allow update: if signedIn()
         && exists(/databases/$(database)/documents/events/$(resource.data.eventId))
         && get(/databases/$(database)/documents/events/$(resource.data.eventId)).data.createdBy == request.auth.uid
-        && resource.data.get('checkedInAt', null) == null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkedInAt', 'checkedInBy'])
-        && request.resource.data.checkedInBy == request.auth.uid
-        && request.resource.data.checkedInAt is timestamp;
+        && (
+          // Check in once.
+          (resource.data.get('checkedInAt', null) == null
+            && request.resource.data.checkedInBy == request.auth.uid
+            && request.resource.data.checkedInAt is timestamp)
+          // Undo a wrong check-in. The registration stays.
+          || (resource.data.get('checkedInAt', null) != null
+            && request.resource.data.get('checkedInAt', null) == null
+            && request.resource.data.get('checkedInBy', null) == null)
+        );
     }
 
     // Notifications for organizers. The actor creates them; only the receiver
@@ -196,11 +204,11 @@ service cloud.firestore {
           && request.resource.data.status in ['accepted', 'declined']
           && resource.data.requestedBy != request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'respondedAt', 'updatedAt']))
-        // The requester tries again after a decline.
+        // Anyone in the chat tries again after a decline.
         || (resource.data.status == 'declined'
           && request.resource.data.status == 'pending'
-          && resource.data.requestedBy == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
+          && request.resource.data.requestedBy == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'requestedBy', 'requestedByName', 'updatedAt']))
         // Message preview. Only after accept, or by the requester while pending.
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage', 'lastSenderId', 'updatedAt'])
           && (resource.data.status == 'accepted'
@@ -220,7 +228,20 @@ service cloud.firestore {
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 2000
           && (convo().status == 'accepted'
-            || (convo().status == 'pending' && convo().requestedBy == request.auth.uid));
+            || (convo().status == 'pending' && convo().requestedBy == request.auth.uid))
+          // Locked messages hold no readable text. The text field is only a
+          // placeholder. The envelope is small enough to stop abuse.
+          && (!('enc' in request.resource.data)
+            || (request.resource.data.text == 'encrypted'
+              && request.resource.data.enc is map
+              && request.resource.data.enc.c is string
+              && request.resource.data.enc.c.size() > 0
+              && request.resource.data.enc.c.size() <= 8000
+              && request.resource.data.enc.n is string
+              && request.resource.data.enc.n.size() > 0
+              && request.resource.data.enc.n.size() <= 64
+              && request.resource.data.enc.k is map
+              && request.resource.data.enc.k.size() <= 16));
         allow update, delete: if false;
       }
     }

@@ -225,7 +225,7 @@ export default function EventDetails() {
       const cid = await requestConversation(event, user.uid, attendee.uid, displayName || user.email);
       navigate(`/contact-chat?cid=${cid}`);
     } catch {
-      setNotice({ type: 'error', message: 'Could not open a chat request. Please try again.' });
+      setNotice({ type: 'error', message: 'Could not open a chat request. Make sure you are going to this event, then try again.' });
     }
   };
 
@@ -458,12 +458,14 @@ export default function EventDetails() {
                       <p className="text-xs text-gray-500">Going{a.createdAt ? ` · ${timeAgo(a.createdAt)}` : ''}</p>
                     </div>
                     {user && a.uid !== user.uid ? (
-                      <button
-                        onClick={() => messageAttendee(a)}
-                        className="inline-flex items-center gap-1.5 border border-purple-600 text-purple-700 hover:bg-purple-50 px-3 py-1.5 rounded-xl text-xs font-semibold"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" /> Message
-                      </button>
+                      isGoing ? (
+                        <button
+                          onClick={() => messageAttendee(a)}
+                          className="inline-flex items-center gap-1.5 border border-purple-600 text-purple-700 hover:bg-purple-50 px-3 py-1.5 rounded-xl text-xs font-semibold"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" /> Message
+                        </button>
+                      ) : null
                     ) : (
                       <span className="text-xs font-semibold text-gray-500">You</span>
                     )}

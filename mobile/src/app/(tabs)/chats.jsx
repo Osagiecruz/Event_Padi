@@ -107,7 +107,7 @@ export default function ChatsScreen() {
       <View style={{ marginTop: 6, marginBottom: 12 }}>
         <Text style={styles.title}>Chats</Text>
         <Text style={styles.subtitle}>
-          Chat with people going to the same event. Every request needs approval first.
+          Chat with people going to the same event. Every request needs approval first. Messages are end-to-end encrypted.
         </Text>
       </View>
 

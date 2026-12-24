@@ -9,6 +9,7 @@ import { useColors } from '../context/ThemeContext';
 import { radius, shadow } from '../theme';
 import {
   subscribeEvents, subscribeOrganizerRegistrations, getRegistration, checkInRegistration,
+  undoCheckInRegistration,
 } from '../lib/api';
 import { parseTicketPayload } from '../lib/ticketPass';
 import { formatPrice, timeAgo } from '../lib/format';
@@ -134,6 +135,9 @@ export default function ScanScreen() {
             tone: 'info',
             title: 'Already checked in',
             message: `Checked in ${timeAgo(reg.checkedInAt)}. Do not let this person in again.`,
+            eventId: ticket.eventId,
+            uid: ticket.uid,
+            canUndo: true,
             ...base,
           });
           return;
@@ -143,6 +147,9 @@ export default function ScanScreen() {
           tone: 'success',
           title: 'Checked in',
           message: reg.payment ? `Paid ticket · ${formatPrice(reg.payment.amount)}` : 'Free reservation',
+          eventId: ticket.eventId,
+          uid: ticket.uid,
+          canUndo: true,
           ...base,
         });
       } catch (err) {
@@ -161,6 +168,33 @@ export default function ScanScreen() {
     },
     [hosted, user]
   );
+
+  // Reverse a wrong check-in. The guest can then be scanned again.
+  const undoCheckIn = async (eventId, uid, name = '') => {
+    if (workingRef.current || !eventId || !uid) return;
+    workingRef.current = true;
+    setWorking(true);
+    try {
+      await undoCheckInRegistration(eventId, uid);
+      setResult({
+        tone: 'info',
+        title: 'Check-in undone',
+        message: `${name || 'This guest'} is no longer checked in. You can scan the ticket again.`,
+      });
+    } catch (err) {
+      setResult({
+        tone: 'error',
+        title: 'Could not undo check-in',
+        message:
+          err?.code === 'permission-denied'
+            ? 'You can only change check-ins for your own events.'
+            : 'Check your connection and try again.',
+      });
+    } finally {
+      workingRef.current = false;
+      setWorking(false);
+    }
+  };
 
   const startCamera = async () => {
     setCameraError('');
@@ -284,6 +318,19 @@ export default function ScanScreen() {
                   </View>
                 </View>
               ) : null}
+              {result.canUndo && result.eventId && result.uid ? (
+                <TouchableOpacity
+                  onPress={() => undoCheckIn(result.eventId, result.uid, result.name)}
+                  disabled={working}
+                  activeOpacity={0.8}
+                  style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', marginTop: 10, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 6 }}
+                >
+                  <Ionicons name="arrow-undo-outline" size={14} color={colors.primary} />
+                  <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 12, marginLeft: 5 }}>
+                    {working ? 'Undoing...' : 'Undo check-in'}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           </View>
         </View>
@@ -358,6 +405,14 @@ export default function ScanScreen() {
                 </Text>
               </View>
               <Text style={styles.recentTime}>{r.checkedInAt ? timeAgo(r.checkedInAt) : ''}</Text>
+              <TouchableOpacity
+                onPress={() => undoCheckIn(r.eventId, r.uid, r.userName)}
+                disabled={working}
+                activeOpacity={0.8}
+                style={{ marginLeft: 8, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 4 }}
+              >
+                <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 10 }}>Undo</Text>
+              </TouchableOpacity>
             </View>
           ))
         )}

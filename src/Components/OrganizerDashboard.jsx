@@ -6,6 +6,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import {
   subscribeEvents, subscribeOrganizerRegistrations, subscribeNotifications, markNotificationRead,
+  undoCheckInRegistration,
   isVerifiedOrganizer, EVENT_STATUS_LABEL, ORGANIZER_STATUS_LABEL,
 } from '../lib/api';
 import { formatDateLong, formatPrice, timeAgo } from '../lib/format';
@@ -20,6 +21,19 @@ export default function OrganizerDashboard() {
   const [registrations, setRegistrations] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [error, setError] = useState('');
+
+  const undoCheckIn = async (eventId, uid, name = '') => {
+    setError('');
+    try {
+      await undoCheckInRegistration(eventId, uid);
+    } catch (err) {
+      setError(
+        err?.code === 'permission-denied'
+          ? 'You can only change check-ins for your own events.'
+          : `Could not undo the check-in for ${name || 'this guest'}. Try again.`
+      );
+    }
+  };
 
   const admin = profile?.role === 'admin';
   const organizer = profile?.role === 'organizer' || admin;
@@ -221,6 +235,15 @@ export default function OrganizerDashboard() {
                             </div>
                             {r.checkedInAt ? (
                               <span className="text-[11px] font-semibold text-emerald-600 flex-shrink-0 mr-2">Checked in</span>
+                            ) : null}
+                            {r.checkedInAt ? (
+                              <button
+                                type="button"
+                                onClick={() => undoCheckIn(r.eventId, r.uid, r.userName)}
+                                className="text-[11px] font-semibold text-purple-700 border border-purple-200 hover:bg-purple-50 px-2 py-0.5 rounded-lg flex-shrink-0 mr-2"
+                              >
+                                Undo
+                              </button>
                             ) : null}
                             {r.payment ? (
                               <span className="text-[11px] font-semibold text-emerald-600 flex-shrink-0 mr-2">

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { onAuthStateChanged, signOut as fbSignOut, updateProfile as fbUpdateProfile } from 'firebase/auth';
 import { auth } from '../lib/firebase';
-import { ensureUserProfile, subscribeProfile, updateProfile } from '../lib/api';
+import { ensureUserProfile, subscribeProfile, updateProfile, ensureChatKeyPublished } from '../lib/api';
 
 const AuthContext = createContext(null);
 
@@ -16,6 +16,8 @@ export function AuthProvider({ children }) {
       if (currentUser) {
         try {
           await ensureUserProfile(currentUser);
+          // Save this device's public chat key so others can lock messages for it.
+          await ensureChatKeyPublished(currentUser.uid).catch(() => {});
         } catch (e) {
           // Profile can still be created on the next sign in.
         }
