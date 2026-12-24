@@ -641,12 +641,20 @@ export async function ensureChatKeyPublished(uid) {
 }
 
 // Open a chat about one event. The other user must accept the request first.
+// The rules refuse a read of a chat that does not exist yet, so a failed read
+// means "no chat yet" and the create below starts one.
 export async function requestConversation(event, fromUid, toUid, fromName = '') {
   const cid = conversationId(event.id, fromUid, toUid);
   const ref = doc(db, 'conversations', cid);
-  const snap = await getDoc(ref);
-  if (snap.exists()) {
-    const data = snap.data();
+  let data = null;
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) data = snap.data();
+  } catch {
+    data = null;
+  }
+
+  if (data) {
     if (data.status === 'declined') {
       // Try again. The person who asks now becomes the requester.
       const patch = { status: 'pending', updatedAt: serverTimestamp() };
@@ -658,18 +666,39 @@ export async function requestConversation(event, fromUid, toUid, fromName = '') 
     }
     return cid;
   }
-  await setDoc(ref, {
-    eventId: event.id,
-    eventTitle: event.title || '',
-    participants: [fromUid, toUid],
-    requestedBy: fromUid,
-    requestedByName: fromName,
-    status: 'pending',
-    lastMessage: '',
-    lastSenderId: '',
-    updatedAt: serverTimestamp(),
-    createdAt: serverTimestamp(),
-  });
+
+  try {
+    await setDoc(ref, {
+      eventId: event.id,
+      eventTitle: event.title || '',
+      participants: [fromUid, toUid],
+      requestedBy: fromUid,
+      requestedByName: fromName || '',
+      status: 'pending',
+      lastMessage: '',
+      lastSenderId: '',
+      updatedAt: serverTimestamp(),
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    // Someone may have started the same chat at the same time. Use that one.
+    let again = null;
+    try {
+      const snap = await getDoc(ref);
+      if (snap.exists()) again = snap.data();
+    } catch {
+      again = null;
+    }
+    if (!again) throw err;
+    if (again.status === 'declined') {
+      await updateDoc(ref, {
+        status: 'pending',
+        requestedBy: fromUid,
+        requestedByName: fromName || '',
+        updatedAt: serverTimestamp(),
+      });
+    }
+  }
   return cid;
 }
 
