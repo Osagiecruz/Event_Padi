@@ -108,6 +108,25 @@ npx eas-cli@latest build --platform android
 
 EAS needs a free Expo account and app IDs. This was not run in this workspace.
 
+### Android release signing
+
+Release APKs are signed with the permanent EventPadi release key (alias `eventpadi-release`, RSA 2048, valid until 2054). Every future update must use this same key so it installs over the old version without uninstalling the app first. Version `1.5.2` is the first build signed with this key; older builds (including `1.5.1`) used the debug key, so remove the old app once before installing `1.5.2`.
+
+Do not commit the keystore or its passwords. The build reads the key in one of two ways:
+
+- **Local build:** `mobile/android/keystore.properties` and `mobile/android/app/eventpadi-release.keystore` (both ignored by Git).
+- **Agent or CI build:** project secrets `EVENTPADI_KEYSTORE_BASE64` (base64 of the keystore), `EVENTPADI_KEYSTORE_PASSWORD`, `EVENTPADI_KEY_ALIAS` (`eventpadi-release`) and `EVENTPADI_KEY_PASSWORD`. `mobile/android/app/build.gradle` rebuilds the keystore in `mobile/android/app/build/release-signing/` at build time.
+
+Back up the keystore and passwords in a safe place. If the key is lost, Android will not accept updates signed with a new key, and users must uninstall and install the app again.
+
+Build the APK from `mobile/android`:
+
+```bash
+./gradlew :app:assembleRelease
+```
+
+Keep `versionName` and `versionCode` in sync in `mobile/app.json` and `mobile/android/app/build.gradle`, then copy the signed APK to `public/downloads/EventPadi-v<version>.apk`.
+
 ## Project structure (web)
 
 ```

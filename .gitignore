@@ -36,3 +36,9 @@ mobile/downloads
 # Firebase Android config for chat push
 mobile/google-services.json
 mobile/android/app/google-services.json
+
+# Android release signing (local only, never commit)
+mobile/android/keystore.properties
+mobile/android/app/*.keystore
+mobile/android/app/*.jks
+release-key-backup.txt

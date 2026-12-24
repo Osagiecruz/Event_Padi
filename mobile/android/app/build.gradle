@@ -4,6 +4,27 @@ apply plugin: "com.facebook.react"
 
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
 
+// Release signing key. Never commit the keystore or its passwords.
+// Local builds use mobile/android/keystore.properties and app/eventpadi-release.keystore.
+// CI/agent builds can set these env secrets instead:
+//   EVENTPADI_KEYSTORE_BASE64, EVENTPADI_KEYSTORE_PASSWORD,
+//   EVENTPADI_KEY_ALIAS (default eventpadi-release), EVENTPADI_KEY_PASSWORD.
+def releaseKeystorePropertiesFile = rootProject.file("keystore.properties")
+def releaseKeystoreProperties = new Properties()
+if (releaseKeystorePropertiesFile.exists()) {
+    releaseKeystorePropertiesFile.withInputStream { releaseKeystoreProperties.load(it) }
+}
+def releaseStorePassword = System.getenv("EVENTPADI_KEYSTORE_PASSWORD") ?: releaseKeystoreProperties.getProperty("storePassword")
+def releaseKeyAlias = System.getenv("EVENTPADI_KEY_ALIAS") ?: releaseKeystoreProperties.getProperty("keyAlias") ?: "eventpadi-release"
+def releaseKeyPassword = System.getenv("EVENTPADI_KEY_PASSWORD") ?: releaseKeystoreProperties.getProperty("keyPassword") ?: releaseStorePassword
+def releaseKeystoreFile = file(releaseKeystoreProperties.getProperty("storeFile") ?: "eventpadi-release.keystore")
+def releaseKeystoreBase64 = System.getenv("EVENTPADI_KEYSTORE_BASE64")
+if (releaseKeystoreBase64?.trim()) {
+    releaseKeystoreFile = new File(projectDir, "build/release-signing/eventpadi-release.keystore")
+    releaseKeystoreFile.parentFile.mkdirs()
+    releaseKeystoreFile.bytes = releaseKeystoreBase64.replaceAll("\\s", "").decodeBase64()
+}
+
 /**
  * This is the configuration block to customize your React Native Android app.
  * By default you don't need to apply any configuration, just uncomment the lines you need.
@@ -92,8 +113,8 @@ android {
         applicationId 'com.eventpadi.app'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 16
-        versionName "1.5.1"
+        versionCode 17
+        versionName "1.5.2"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
         externalNativeBuild {
@@ -109,15 +130,21 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            storeFile releaseKeystoreFile
+            if (releaseStorePassword) {
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds
