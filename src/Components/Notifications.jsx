@@ -15,7 +15,7 @@ import {
 } from '../lib/reminderRunner';
 
 function iconFor(type) {
-  if (type === 'chat_request' || type === 'chat_accepted') return MessageCircle;
+  if (type === 'chat_request' || type === 'chat_accepted' || type === 'chat_message') return MessageCircle;
   if (type === 'registration') return Ticket;
   return Bell;
 }

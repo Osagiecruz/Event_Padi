@@ -8,6 +8,7 @@ import {
 } from '../lib/api';
 import { formatTime, formatDate, timeAgo } from '../lib/format';
 import { MAX_MESSAGE_LENGTH } from '../lib/chatCrypto';
+import { auth } from '../lib/firebase';
 import { Avatar, EmptyState, Notice } from './ui';
 
 export default function ContactChat() {
@@ -85,7 +86,16 @@ export default function ContactChat() {
     setSending(true);
     setText('');
     try {
-      await sendMessage(activeCid, user.uid, value);
+      let pushToken = '';
+      try {
+        pushToken = (await auth.currentUser?.getIdToken()) || '';
+      } catch {
+        pushToken = '';
+      }
+      await sendMessage(activeCid, user.uid, value, {
+        pushToken,
+        apiBase: import.meta.env.VITE_API_BASE_URL || '',
+      });
     } catch (err) {
       setError(
         err?.code === 'chat/no-key' || err?.code === 'chat/too-long' || err?.code === 'chat/not-found'

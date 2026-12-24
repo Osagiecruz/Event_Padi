@@ -844,7 +844,9 @@ export function subscribeMessages(cid, onChange) {
 
 // The text is locked on this device before it is saved. Firestore only gets
 // the locked envelope, so nobody else can read the message.
-export async function sendMessage(cid, senderId, text) {
+// Sends a chat message. options may hold { pushToken, apiBase } so the other
+// person also gets a phone push notification. Push failures never block a send.
+export async function sendMessage(cid, senderId, text, options = {}) {
   const trimmed = String(text || '').trim();
   if (!trimmed) return;
   if (trimmed.length > MAX_MESSAGE_LENGTH) {
@@ -858,7 +860,8 @@ export async function sendMessage(cid, senderId, text) {
     err.code = 'chat/not-found';
     throw err;
   }
-  const participants = convoSnap.data().participants || [];
+  const convoData = convoSnap.data() || {};
+  const participants = convoData.participants || [];
   const otherUid = participants.find((p) => p !== senderId);
   if (!otherUid) {
     const err = new Error('Chat not found.');
@@ -870,7 +873,10 @@ export async function sendMessage(cid, senderId, text) {
     getDoc(doc(db, 'users', senderId)),
     getDoc(doc(db, 'users', otherUid)),
   ]);
-  const myKeys = deviceKeysFromMap(mySnap.exists() ? mySnap.data()?.chatKeys : null);
+  const myData = mySnap.exists() ? mySnap.data() : null;
+  const myName = myData?.displayName || (myData?.email ? myData.email.split('@')[0] : '') || 'Someone';
+  const myPhoto = myData?.photoURL || '';
+  const myKeys = deviceKeysFromMap(myData?.chatKeys);
   const otherKeys = deviceKeysFromMap(otherSnap.exists() ? otherSnap.data()?.chatKeys : null);
   if (myKeys.length === 0 || otherKeys.length === 0) {
     const err = new Error(
@@ -897,6 +903,33 @@ export async function sendMessage(cid, senderId, text) {
     lastSenderId: senderId,
     updatedAt: serverTimestamp(),
   });
+
+  // In-app notification for the other person.
+  await notifyUser({
+    userId: otherUid,
+    actorId: senderId,
+    actorName: myName,
+    actorPhoto: myPhoto,
+    type: 'chat_message',
+    message: `${myName} sent you a message${convoData.eventTitle ? ` about ${convoData.eventTitle}` : ''}.`,
+    eventId: convoData.eventId || '',
+    eventTitle: convoData.eventTitle || '',
+    conversationId: cid,
+  });
+
+  // Phone push for the other person. The message text stays encrypted; the
+  // push only says who sent it. Needs the server function /api/chat-push.
+  if (options.pushToken) {
+    try {
+      await fetch(`${String(options.apiBase || '').replace(/\/+$/, '')}/api/chat-push`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${options.pushToken}` },
+        body: JSON.stringify({ conversationId: cid }),
+      });
+    } catch {
+      // A missed push is not fatal. The message is already saved.
+    }
+  }
 }
 
 /* ---------------- Auth error helper ---------------- */

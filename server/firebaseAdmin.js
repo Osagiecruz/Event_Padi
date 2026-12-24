@@ -36,22 +36,27 @@ export function hasServiceAccount() {
 }
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
-let tokenCache = { email: '', expiresAt: 0, token: '' };
+let tokenCache = { email: '', scope: '', expiresAt: 0, token: '' };
 
 function base64url(value) {
   return Buffer.from(value).toString('base64url');
 }
 
-// Gets a short-lived Google access token for the Firestore scope.
-async function accessToken(account) {
-  if (tokenCache.token && tokenCache.email === account.client_email && Date.now() < tokenCache.expiresAt - 60_000) {
+// Gets a short-lived Google access token for the given scope.
+async function accessToken(account, scope = 'https://www.googleapis.com/auth/datastore') {
+  if (
+    tokenCache.token
+    && tokenCache.email === account.client_email
+    && tokenCache.scope === scope
+    && Date.now() < tokenCache.expiresAt - 60_000
+  ) {
     return tokenCache.token;
   }
   const now = Math.floor(Date.now() / 1000);
   const header = base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const claims = base64url(JSON.stringify({
     iss: account.client_email,
-    scope: 'https://www.googleapis.com/auth/datastore',
+    scope,
     aud: TOKEN_URL,
     iat: now,
     exp: now + 3600,
@@ -71,10 +76,16 @@ async function accessToken(account) {
   }
   tokenCache = {
     email: account.client_email,
+    scope,
     expiresAt: Date.now() + Number(data.expires_in || 3600) * 1000,
     token: data.access_token,
   };
   return data.access_token;
+}
+
+// Short-lived token for sending Firebase Cloud Messaging pushes.
+export async function messagingToken(account) {
+  return accessToken(account, 'https://www.googleapis.com/auth/firebase.messaging');
 }
 
 function docUrl(account, path) {

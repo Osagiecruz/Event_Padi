@@ -25,6 +25,7 @@ import {
 import { formatTime, formatDate } from '../../lib/format';
 import { MAX_MESSAGE_LENGTH } from '../../lib/chatCrypto';
 import { useAuth } from '../../context/AuthContext';
+import { auth } from '../../lib/firebase';
 
 export default function ChatScreen() {
   const { cid } = useLocalSearchParams();
@@ -72,7 +73,16 @@ export default function ChatScreen() {
     setSending(true);
     setText('');
     try {
-      await sendMessage(cid, user.uid, value);
+      let pushToken = '';
+      try {
+        pushToken = (await auth.currentUser?.getIdToken()) || '';
+      } catch {
+        pushToken = '';
+      }
+      await sendMessage(cid, user.uid, value, {
+        pushToken,
+        apiBase: process.env.EXPO_PUBLIC_API_BASE_URL || '',
+      });
     } catch (e) {
       setError(
         e?.code === 'chat/no-key' || e?.code === 'chat/too-long' || e?.code === 'chat/not-found'

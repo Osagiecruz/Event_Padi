@@ -14,6 +14,8 @@ import { AuthProvider, useAuth } from '../context/AuthContext';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
 import { subscribeEvents } from '../lib/api';
 import { syncEventReminders } from '../lib/remindersNative';
+import { registerPushToken, ensureChatChannel } from '../lib/push';
+import * as Notifications from 'expo-notifications';
 
 // Event pages are public. Anyone can look at a published event without an account.
 const PUBLIC_ROUTES = new Set(['index', 'login', 'signup', 'event']);
@@ -122,12 +124,47 @@ function ReminderSync() {
   return null;
 }
 
+// Save this phone's push token for chat messages and open the chat when the
+// user taps a chat notification.
+function PushSync() {
+  const { user } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    ensureChatChannel();
+  }, []);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    registerPushToken(user.uid).catch(() => {});
+    return undefined;
+  }, [user]);
+
+  useEffect(() => {
+    const openFromResponse = (response) => {
+      const data = response?.notification?.request?.content?.data || {};
+      const cid = data.conversationId;
+      if (cid) router.push(`/chat/${cid}`);
+    };
+    const sub = Notifications.addNotificationResponseReceivedListener(openFromResponse);
+    Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (response) openFromResponse(response);
+      })
+      .catch(() => {});
+    return () => sub.remove();
+  }, [router]);
+
+  return null;
+}
+
 function RootWithStatusBar() {
   const { isDark } = useTheme();
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <ReminderSync />
+      <PushSync />
       <RootNavigator />
     </>
   );

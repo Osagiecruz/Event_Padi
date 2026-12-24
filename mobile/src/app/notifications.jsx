@@ -16,7 +16,7 @@ import {
 } from '../lib/remindersNative';
 
 function iconFor(type) {
-  if (type === 'chat_request' || type === 'chat_accepted') return 'chatbubble-ellipses-outline';
+  if (type === 'chat_request' || type === 'chat_accepted' || type === 'chat_message') return 'chatbubble-ellipses-outline';
   if (type === 'registration') return 'ticket-outline';
   return 'notifications-outline';
 }

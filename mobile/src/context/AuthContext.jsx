@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import { onAuthStateChanged, signOut as fbSignOut, updateProfile as fbUpdateProfile } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import { ensureUserProfile, subscribeProfile, updateProfile, ensureChatKeyPublished } from '../lib/api';
+import { removePushToken } from '../lib/push';
 
 const AuthContext = createContext(null);
 
@@ -41,8 +42,9 @@ export function AuthProvider({ children }) {
   }, [user]);
 
   const signOut = useCallback(async () => {
+    if (user?.uid) await removePushToken(user.uid);
     await fbSignOut(auth);
-  }, []);
+  }, [user]);
 
   const saveProfile = useCallback(
     async (data) => {

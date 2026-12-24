@@ -32,3 +32,7 @@ mobile/*.keystore
 mobile/.env
 .env
 mobile/downloads
+
+# Firebase Android config for chat push
+mobile/google-services.json
+mobile/android/app/google-services.json
